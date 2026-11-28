@@ -27,7 +27,8 @@ import kotlinx.coroutines.launch
  */
 class RegistroViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repositorio = (application as RinconApp).repositorio
+    private val app = application as RinconApp
+    private val repositorio = app.repositorio
 
     private val _estado = MutableStateFlow(RegistroUiState())
     val estado: StateFlow<RegistroUiState> = _estado.asStateFlow()
@@ -88,6 +89,8 @@ class RegistroViewModel(application: Application) : AndroidViewModel(application
             )
             _estado.update { it.limpiarConteo() }
         }
+        // La copia al servidor va aparte: si falla, la captura ya quedó en SQLite.
+        app.alcanceApp.launch { app.flujoRemoto.enviarRegistros(registros) }
     }
 
     fun consumirMensaje() {
@@ -119,7 +122,8 @@ data class PorticosUiState(
  */
 class ConteoPorticosViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repositorio = (application as RinconApp).repositorio
+    private val app = application as RinconApp
+    private val repositorio = app.repositorio
     private val dia: Long = inicioDelDia(System.currentTimeMillis())
     private var idsExistentes: Map<Int, Long> = emptyMap()
 
@@ -163,24 +167,27 @@ class ConteoPorticosViewModel(application: Application) : AndroidViewModel(appli
         }
 
         viewModelScope.launch {
+            val guardados = mutableListOf<ConteoPortico>()
             actual.filas.forEach { fila ->
                 val existente = idsExistentes[fila.accesoId]
                 if (fila.personas.isBlank()) {
                     if (existente != null) repositorio.eliminarPortico(fila.accesoId, dia)
                 } else {
-                    repositorio.guardarPortico(
-                        ConteoPortico(
-                            id = existente ?: 0,
-                            accesoId = fila.accesoId,
-                            fechaMillis = dia,
-                            personas = fila.personas.toIntOrNull() ?: 0,
-                            actualizadoEn = System.currentTimeMillis()
-                        )
+                    val conteo = ConteoPortico(
+                        id = existente ?: 0,
+                        accesoId = fila.accesoId,
+                        fechaMillis = dia,
+                        personas = fila.personas.toIntOrNull() ?: 0,
+                        actualizadoEn = System.currentTimeMillis()
                     )
+                    repositorio.guardarPortico(conteo)
+                    guardados += conteo
                 }
             }
             idsExistentes = repositorio.porticosDelDia(dia).associate { it.accesoId to it.id }
             _estado.update { it.copy(guardadoOk = true) }
+            // El servidor guarda un total por acceso y día, así que reenviar no duplica.
+            app.alcanceApp.launch { app.flujoRemoto.enviarPorticos(guardados) }
         }
     }
 

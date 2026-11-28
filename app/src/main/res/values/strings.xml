@@ -163,4 +163,13 @@
     <string name="reglas_confirmar_eliminar_titulo">¿Eliminar la regla?</string>
     <string name="reglas_confirmar_eliminar_texto">Se borrará %1$s del servidor. Esta acción no se puede deshacer.</string>
     <string name="reglas_pie">Los cambios se aplican en el siguiente registro que envíe la app. La app guarda el flujo en su propio SQLite; el backend valida y centraliza las reglas.</string>
+
+    <!-- Sincronización con el backend -->
+    <string name="sync_titulo">Servidor</string>
+    <string name="sync_descripcion">Cada guardado se copia al backend Spring Boot. Usa este botón para subir lo que quedó en el teléfono sin conexión. Se puede repetir: el servidor no duplica los registros ni los conteos.</string>
+    <string name="sync_boton">Sincronizar todo</string>
+    <string name="sync_enviando">Enviando…</string>
+    <string name="sync_sin_datos">Todavía no hay datos guardados en el teléfono para enviar.</string>
+    <string name="sync_resultado">Flujo: %1$d de %2$d registros · Pórticos: %3$d de %4$d conteos</string>
+    <string name="sync_sin_conexion">Sin conexión con el servidor. Los datos siguen guardados en el teléfono; revisa que el backend esté en marcha en el puerto 8080.</string>
 </resources>

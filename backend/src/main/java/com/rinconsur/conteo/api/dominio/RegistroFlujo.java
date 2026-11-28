@@ -44,11 +44,20 @@ public class RegistroFlujo {
     /** null = no se informó (siempre en las entradas). */
     private Boolean compro;
 
+    /**
+     * Huella del contenido del registro. La app puede reenviar los mismos datos
+     * (por ejemplo al pulsar "Sincronizar todo"); con esta clave el servicio
+     * devuelve el registro existente en vez de duplicarlo.
+     */
+    @Column(length = 160)
+    private String huella;
+
     protected RegistroFlujo() {
     }
 
     public RegistroFlujo(Integer accesoId, Long fechaHora, String movimiento, String genero,
-                         String rangoEtario, Integer cantidad, Integer ninosAcompanantes, Boolean compro) {
+                         String rangoEtario, Integer cantidad, Integer ninosAcompanantes,
+                         Boolean compro, String huella) {
         this.accesoId = accesoId;
         this.fechaHora = fechaHora;
         this.movimiento = movimiento;
@@ -57,6 +66,7 @@ public class RegistroFlujo {
         this.cantidad = cantidad;
         this.ninosAcompanantes = ninosAcompanantes;
         this.compro = compro;
+        this.huella = huella;
     }
 
     public Long getId() {
@@ -125,5 +135,13 @@ public class RegistroFlujo {
 
     public void setCompro(Boolean compro) {
         this.compro = compro;
+    }
+
+    public String getHuella() {
+        return huella;
+    }
+
+    public void setHuella(String huella) {
+        this.huella = huella;
     }
 }

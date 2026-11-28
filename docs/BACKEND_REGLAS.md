@@ -51,7 +51,7 @@ backend/
     │   └── resources/application.properties
     └── test/
         ├── java/com/rinconsur/conteo/api/
-        │   ├── FlujoServicioTest.java            3 pruebas
+        │   ├── FlujoServicioTest.java            4 pruebas
         │   └── ReglaNegocioControllerTest.java   2 pruebas
         └── resources/application.properties      SQLite en memoria
 ```
@@ -80,7 +80,7 @@ Comprobar que responde:
 curl http://localhost:8080/api/reglas
 ```
 
-Ejecutar las pruebas del servidor:
+Ejecutar las pruebas del servidor (6 en total):
 
 ```powershell
 cd backend
@@ -124,6 +124,16 @@ Cuerpo de una regla:
 | GET | `/api/flujo/cruce` | Cruce pórtico vs. registrado |
 | GET | `/api/porticos?acceso=1&dia=...` | Conteos de pórtico |
 | POST | `/api/porticos` | Guarda el conteo de un acceso/día |
+
+`POST /api/flujo` y `POST /api/porticos` son **idempotentes**, que es lo que permite
+repetir la sincronización sin miedo:
+
+- Un registro de flujo se identifica por una huella calculada con su contenido
+  (`acceso | fechaHora | movimiento | género | característica | cantidad | niños | compró`).
+  Si la huella ya existe, el servidor devuelve el registro guardado con el **mismo
+  `id`** en vez de crear otra fila (`FlujoServicio.crear`).
+- Un conteo de pórtico se identifica por `accesoId + fechaMillis`, así que reenviarlo
+  actualiza `personas` en el registro existente (`PorticoServicio.crear`).
 
 ### Errores
 
@@ -173,8 +183,11 @@ El cambio aplica de inmediato: no hay que recompilar la APK.
 | `data/remoto/ModeloRemoto.kt` | DTOs (`ReglaRemota`, `RegistroRemoto`, …) y `aModelo()` |
 | `data/remoto/ClienteRemoto.kt` | Crea el `Retrofit` y traduce excepciones a `ResultadoRemoto` |
 | `data/remoto/ReglasRemotoRepositorio.kt` | Envuelve cada llamada en `ResultadoRemoto` |
+| `data/remoto/FlujoRemotoRepositorio.kt` | Sube registros de flujo y conteos de pórtico |
 | `viewmodel/ReglasViewModel.kt` | Estado de la pantalla (`StateFlow`) y acciones |
+| `viewmodel/SincronizacionViewModel.kt` | Estado del botón "Sincronizar todo" |
 | `ui/Reglas.kt` | Pantalla de CRUD con `ReglasScreen`, `DialogoRegla`, `AvisoServidor` |
+| `ui/Sincronizacion.kt` | `TarjetaSincronizacion` que se muestra en el dashboard |
 | `model/Reglas.kt` | `ReglaNegocio`, `ClavesRegla`, `ReglasPorDefecto` |
 
 Flujo de una lectura:
@@ -211,9 +224,45 @@ Si el backend está apagado, `ReglasViewModel` cae en `ReglasPorDefecto` y muest
 lista en modo **solo lectura** con el aviso `AvisoServidor`. La app sigue capturando
 flujo normalmente porque eso se guarda en Room, no en el servidor.
 
+### Sincronización del flujo capturado
+
+Room sigue siendo la fuente de verdad: **primero se guarda en el teléfono y después
+se copia al servidor**. Si el envío falla, la captura no se pierde.
+
+```
+RegistroScreen
+   └─ RegistroViewModel.guardar()
+        ├─ FlujoRepository.guardarTodos()          (Room, siempre)
+        └─ RinconApp.alcanceApp → FlujoRemotoRepositorio.enviarRegistros()
+                                    └─ ApiRincon.crearRegistro()   (Retrofit, best-effort)
+```
+
+| Cuándo se envía | Qué se envía |
+|-----------------|--------------|
+| Al pulsar **Guardar** en Registro rápido | Los registros de ese guardado |
+| Al pulsar **Guardar conteos de hoy** en Pórticos | Las lecturas de ese día |
+| Al pulsar **Sincronizar todo** en el dashboard | Todo lo que hay guardado en Room |
+
+Detalles de implementación:
+
+- `RinconApp.alcanceApp` es un `CoroutineScope(SupervisorJob() + Dispatchers.IO)` que
+  vive lo que vive el proceso: el envío no se cancela al cambiar de pantalla.
+- `FlujoRemotoRepositorio` manda un `POST` por elemento. Si el servidor rechaza uno
+  (por ejemplo porque cambió una regla) sigue con los demás; si el fallo es de
+  conexión corta de inmediato para no esperar el timeout una vez por registro.
+- `SincronizacionViewModel` compara enviados contra totales y muestra
+  `Flujo: N de M registros · Pórticos: X de Y conteos`.
+- Al borrar un conteo de pórtico en el teléfono **no** se borra en el servidor: la API
+  de pórticos no tiene `DELETE`. Se deja así a propósito porque el servidor es un
+  histórico de solo-agregar.
+
 ---
 
-## 7. Las dos pruebas unitarias de la app
+## 7. Las pruebas unitarias de la app
+
+Las tres primeras clases son las que cubren la integración con el servidor; el resto
+(`CrucePorticosTest`, `PorcentajesTest`, `ResumenTest`, `ValidacionesTest`) ya
+existían para la lógica local. En total la suite tiene **49 pruebas**.
 
 ### `ReglasNegocioTest` — 5 pruebas (modelo)
 
@@ -235,6 +284,16 @@ backend encendido**:
 3. Un error 400 conserva el `mensaje` del servidor y el `codigo` HTTP.
 4. Un fallo de red (`IOException`) llega como `Error` sin mensaje del servidor.
 5. `ClienteRemoto.leerMensaje()` ignora cuerpos vacíos o que no son JSON.
+
+### `FlujoRemotoTest` — 5 pruebas (subida del flujo capturado)
+
+También con una `ApiFlujoFalsa`, sin backend encendido:
+
+1. Los registros se mapean a `RegistroRemoto` **sin** el id local (el servidor asigna el suyo).
+2. El conteo de pórtico viaja con `accesoId`, `fechaMillis` y `personas`.
+3. Un registro rechazado por el servidor no impide que se envíen los siguientes.
+4. Si falla la conexión, se corta después del primer intento (no espera un timeout por registro).
+5. Una lista vacía no hace ninguna llamada.
 
 Ejecutar:
 
@@ -323,3 +382,18 @@ Debe mostrar el certificado con `CN=...` y `Signer #1 certificate DN`.
 5. Apagar el backend → volver a la pantalla: aparece el aviso y la lista en modo
    solo lectura.
 6. Encender el backend → la edición se habilita otra vez.
+7. En **Registro rápido**, guardar una captura de entrada (2 personas, 1 niño).
+8. En la consola de PowerShell:
+
+   ```powershell
+   curl http://localhost:8080/api/flujo
+   ```
+
+   El registro debe aparecer **sin haber pulsado nada más**: la app lo subió sola.
+9. Pulsar **Sincronizar todo** en el dashboard → el mensaje debe decir
+   `Flujo: N de N registros · Pórticos: X de Y conteos`.
+10. Volver a pulsar **Sincronizar todo** → el conteo del servidor **no cambia**
+    (`curl http://localhost:8080/api/flujo/resumen` da el mismo total). Esa es la
+    prueba de que la sincronización es idempotente.
+11. `curl http://localhost:8080/api/flujo/cruce` → comparar `porticoPersonas` con
+    `registrado` y ver la `cobertura` entre 0 y 1.

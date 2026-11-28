@@ -61,8 +61,10 @@ public class FlujoServicio {
     @Transactional
     public RegistroDto crear(RegistroDto dto) {
         validarContraReglas(dto);
-        RegistroFlujo guardado = registros.save(desdeDto(dto));
-        return aDto(guardado);
+        String huella = huella(dto);
+        return registros.findFirstByHuella(huella)
+                .map(FlujoServicio::aDto)
+                .orElseGet(() -> aDto(registros.save(desdeDto(dto, huella))));
     }
 
     @Transactional
@@ -77,6 +79,7 @@ public class FlujoServicio {
         registro.setCantidad(dto.cantidad());
         registro.setNinosAcompanantes(ninos(dto));
         registro.setCompro(dto.compro());
+        registro.setHuella(huella(dto));
         return aDto(registros.save(registro));
     }
 
@@ -238,7 +241,24 @@ public class FlujoServicio {
         return dto.fechaHora() == null ? System.currentTimeMillis() : dto.fechaHora();
     }
 
-    private static RegistroFlujo desdeDto(RegistroDto dto) {
+    /**
+     * Identifica el contenido del registro. Es lo que permite que la app reenvíe
+     * la misma captura (sincronización manual) sin crear filas repetidas: si la
+     * huella ya existe, el registro se considera enviado.
+     */
+    private static String huella(RegistroDto dto) {
+        return String.join("|",
+                String.valueOf(dto.accesoId()),
+                String.valueOf(fecha(dto)),
+                String.valueOf(dto.movimiento()),
+                String.valueOf(dto.genero()),
+                String.valueOf(dto.rangoEtario()),
+                String.valueOf(dto.cantidad()),
+                String.valueOf(ninos(dto)),
+                String.valueOf(dto.compro()));
+    }
+
+    private static RegistroFlujo desdeDto(RegistroDto dto, String huella) {
         return new RegistroFlujo(
                 dto.accesoId(),
                 fecha(dto),
@@ -247,7 +267,8 @@ public class FlujoServicio {
                 dto.rangoEtario(),
                 dto.cantidad(),
                 ninos(dto),
-                dto.compro()
+                dto.compro(),
+                huella
         );
     }
 

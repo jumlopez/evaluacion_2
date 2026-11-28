@@ -159,6 +159,7 @@ private fun DashboardCompacto(
         items(resumen.porAcceso) { TarjetaAcceso(it) }
         item { PanelCrucePorticos(cruce) }
         if (mostrarSegmentacion) item { PanelSegmentacion(resumen) }
+        item { TarjetaSincronizacion() }
     }
 }
 
@@ -184,6 +185,7 @@ private fun DashboardMediano(
         if (mostrarSegmentacion) {
             item(span = { GridItemSpan(maxLineSpan) }) { PanelSegmentacion(resumen) }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { TarjetaSincronizacion() }
     }
 }
 
@@ -212,6 +214,7 @@ private fun DashboardExpandido(
         ) {
             PanelSegmentacion(resumen)
             PanelCrucePorticos(cruce)
+            TarjetaSincronizacion()
         }
     }
 }

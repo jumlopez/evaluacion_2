@@ -127,8 +127,22 @@ class FlujoServicioTest {
         assertThat(cruce.cobertura()).isEqualTo(0.6);
     }
 
-    private RegistroDto entrada(int acceso, String genero, String rango, int cantidad, int ninos) {
-        return new RegistroDto(
+    @Test
+    @DisplayName("Reenviar el mismo registro no lo duplica: la sincronización se puede repetir")
+    void reenviarElMismoRegistroNoDuplica() {
+        RegistroDto primero = flujo.crear(entrada(2, "MASCULINO", "Adulto", 3, 1));
+        RegistroDto reenviado = flujo.crear(entrada(2, "MASCULINO", "Adulto", 3, 1));
+
+        assertThat(reenviado.id()).isEqualTo(primero.id());
+        assertThat(registros.count()).isEqualTo(1);
+
+        // Un contenido distinto sí es otro registro.
+        RegistroDto distinto = flujo.crear(entrada(2, "MASCULINO", "Adulto", 4, 1));
+        assertThat(distinto.id()).isNotEqualTo(primero.id());
+        assertThat(registros.count()).isEqualTo(2);
+    }
+
+    private RegistroDto entrada(int acceso, String genero, String rango, int cantidad, int ninos) {        return new RegistroDto(
                 null, acceso, ahora, "ENTRADA", genero, rango, cantidad, ninos, null);
     }
 }

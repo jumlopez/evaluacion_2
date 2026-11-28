@@ -41,7 +41,7 @@ en un backend Spring Boot opcional (ver [`docs/BACKEND_REGLAS.md`](docs/BACKEND_
 | Frontend | Kotlin, Android Studio, Jetpack Compose, Material 3, MVVM |
 | Persistencia | **Room / SQLite** para el flujo (+ DataStore Preferences para el modo de análisis) |
 | Reglas de negocio | **Backend Spring Boot 3 + JPA + SQLite** consumido con **Retrofit** |
-| Pruebas | JUnit 4 (validaciones, resúmenes, cruce con pórticos, reglas y capa Retrofit) |
+| Pruebas | JUnit 4 (validaciones, resúmenes, cruce con pórticos, reglas, capa Retrofit y sincronización) |
 
 > El backend (`backend/`) es **opcional**: si no está encendido, la app sigue capturando el flujo
 > con normalidad y muestra las reglas en modo solo lectura. Ver la sección *Cómo ejecutar*.
@@ -116,6 +116,9 @@ sus registros al actualizar la app.
 6. **Reglas de negocio**: CRUD contra el backend Spring Boot (Retrofit). Se editan los topes de
    personas y niños, los accesos habilitados, los catálogos de género y característica etaria y la
    obligatoriedad de informar la compra en las salidas, sin recompilar la APK.
+7. **Sincronización**: cada guardado de flujo o de pórticos se copia al backend en segundo plano
+   (Room sigue siendo la fuente de verdad). La tarjeta **Sincronizar todo** del dashboard reenvía
+   lo acumulado; el servidor deduplica, así que repetirla no duplica filas.
 
 ## Qué se tomó de cada guía
 
@@ -136,7 +139,8 @@ app/src/main/java/com/rinconsur/conteo/
 ├── data/local/          Room: AppDatabase, RegistroDao, ConteoPorticoDao
 ├── data/preferences/    ModoDataStore (DataStore de preferencias)
 ├── data/repository/     FlujoRepository (única puerta de entrada a los datos)
-├── data/remoto/         Retrofit: ApiRincon, ClienteRemoto, ReglasRemotoRepositorio, DTOs
+├── data/remoto/         Retrofit: ApiRincon, ClienteRemoto, ReglasRemotoRepositorio,
+│                        FlujoRemotoRepositorio, DTOs
 ├── model/               RegistroFlujo, ConteoPortico, Resumen, CrucePorticos, RegistroUiState,
 │                        RegistroErrores, GrupoConteo, Catalogos, Periodo, Reglas
 ├── viewmodel/           Dashboard, Registro, ConteoPorticos, Modo, Perfil, Reglas, Main
@@ -152,7 +156,8 @@ app/src/main/res/values/strings.xml → todos los textos visibles de la UI
 ## Cómo ejecutar
 
 **App**: abrir la carpeta raíz en Android Studio (Ladybug o superior), esperar la sincronización
-de Gradle y ejecutar en un emulador API 33+. La captura de flujo no necesita backend ni Internet.
+de Gradle y ejecutar en un emulador API 33+. La captura de flujo funciona sin backend; si el
+servidor está encendido, lo capturado se copia solo.
 Para la cámara (Guía 13) usa un teléfono real.
 
 ```bash
@@ -172,7 +177,7 @@ usar la IP de la red local y agregarla a `res/xml/network_security_config.xml`.
 
 ```powershell
 cd backend
-mvn test                 # 5 pruebas del servidor
+mvn test                 # 6 pruebas del servidor
 ```
 
 **APK firmada**: crear `keystore.properties` en la raíz (ver `docs/BACKEND_REGLAS.md`, sección 8)

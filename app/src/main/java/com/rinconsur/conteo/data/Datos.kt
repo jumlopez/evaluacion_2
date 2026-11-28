@@ -25,6 +25,10 @@ interface RegistroDao {
 
     @Query("SELECT * FROM registros_flujo WHERE fechaHora >= :desde ORDER BY fechaHora DESC")
     fun observarDesde(desde: Long): Flow<List<RegistroFlujo>>
+
+    /** Todo lo guardado en el teléfono, para la sincronización manual. */
+    @Query("SELECT * FROM registros_flujo ORDER BY fechaHora, id")
+    suspend fun obtenerTodos(): List<RegistroFlujo>
 }
 
 @Dao
@@ -36,16 +40,21 @@ interface ConteoPorticoDao {
     @Query("SELECT * FROM conteos_portico WHERE fechaMillis = :dia ORDER BY accesoId")
     suspend fun obtenerDia(dia: Long): List<ConteoPortico>
 
+    /** Todo lo guardado en el teléfono, para la sincronización manual. */
+    @Query("SELECT * FROM conteos_portico ORDER BY fechaMillis, accesoId")
+    suspend fun obtenerTodos(): List<ConteoPortico>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(conteo: ConteoPortico): Long
 
     @Query("DELETE FROM conteos_portico WHERE accesoId = :accesoId AND fechaMillis = :dia")
     suspend fun eliminar(accesoId: Int, dia: Long)
 }
-
 /**
- * Room/SQLite es el único almacén de la app: no hay backend ni sincronización.
- * Solo se guardan datos reales ingresados por el operador.
+ * Fuente de verdad local de la app: Room/SQLite guarda siempre los datos reales
+ * que ingresa el operador. La copia al backend Spring Boot es best-effort y se
+ * hace desde [com.rinconsur.conteo.data.remoto.FlujoRemotoRepositorio], así que
+ * perder la conexión nunca pierde la captura.
  */
 class FlujoRepository(
     private val registroDao: RegistroDao,
@@ -65,6 +74,12 @@ class FlujoRepository(
     suspend fun guardarPortico(conteo: ConteoPortico): Long = conteoPorticoDao.guardar(conteo)
 
     suspend fun eliminarPortico(accesoId: Int, dia: Long) = conteoPorticoDao.eliminar(accesoId, dia)
+
+    /** Copia completa de los registros guardados, para sincronizar con el servidor. */
+    suspend fun todosLosRegistros(): List<RegistroFlujo> = registroDao.obtenerTodos()
+
+    /** Copia completa de los conteos de pórtico guardados. */
+    suspend fun todosLosPorticos(): List<ConteoPortico> = conteoPorticoDao.obtenerTodos()
 }
 
 // DataStore con nombre 'preferencias_rincon' (Guía 12). La clave persistida no cambia.
