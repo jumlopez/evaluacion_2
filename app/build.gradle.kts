@@ -1,9 +1,26 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+/**
+ * Firma de la APK de release.
+ *
+ * Las credenciales viven en `keystore.properties` (raíz del proyecto, ignorado por
+ * Git). Si el archivo no existe —por ejemplo en un clon nuevo— el release se
+ * compila sin firmar y el build sigue funcionando.
+ */
+val archivoFirma = rootProject.file("keystore.properties")
+val firma = Properties().apply {
+    if (archivoFirma.exists()) {
+        archivoFirma.inputStream().use { load(it) }
+    }
+}
+val hayFirma = archivoFirma.exists()
 
 android {
     namespace = "com.rinconsur.conteo"
@@ -17,9 +34,23 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (hayFirma) {
+            create("release") {
+                storeFile = rootProject.file(firma.getProperty("storeFile"))
+                storePassword = firma.getProperty("storePassword")
+                keyAlias = firma.getProperty("keyAlias")
+                keyPassword = firma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hayFirma) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
@@ -51,6 +82,10 @@ dependencies {
 
     // Imagen de perfil (Guía 13)
     implementation(libs.coil.compose)
+
+    // Reglas de negocio del backend Spring Boot (Retrofit + Gson)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
 
     // Compose + Material 3 + Window Size Classes (Guías 8-9)
     implementation(libs.androidx.core.ktx)

@@ -15,6 +15,7 @@
     <string name="pantalla_modo">Modo análisis</string>
     <string name="pantalla_analisis">Gráficos del flujo</string>
     <string name="pantalla_perfil">Perfil del operador</string>
+    <string name="pantalla_reglas">Reglas de negocio</string>
 
     <string name="pantalla_corta_dashboard">Flujo</string>
     <string name="pantalla_corta_registro">Registro</string>
@@ -136,4 +137,30 @@
     <string name="perfil_sin_permiso">Sin permiso de cámara no se puede tomar la foto.</string>
     <string name="perfil_sin_foto">Sin foto de perfil</string>
     <string name="perfil_foto">Foto de perfil del operador</string>
+
+    <!-- Reglas de negocio (backend Spring Boot + Retrofit) -->
+    <string name="reglas_descripcion">El servidor Spring Boot aplica estas reglas al validar cada registro. Se leen y se editan aquí por HTTP y quedan guardadas en el SQLite del backend.</string>
+    <string name="reglas_nueva">Nueva regla</string>
+    <string name="reglas_vacio">El servidor no tiene reglas. Crea la primera con el botón Nueva regla.</string>
+    <string name="reglas_sin_conexion">Sin conexión con el servidor: se muestran las reglas locales en modo lectura. Revisa que el backend esté en marcha en el puerto 8080.</string>
+    <string name="reglas_error_servidor_generico">El servidor rechazó la operación. Revisa los datos e inténtalo de nuevo.</string>
+    <string name="reglas_reintentar">Reintentar</string>
+    <string name="reglas_guardada">Regla guardada en el servidor</string>
+    <string name="reglas_eliminada">Regla eliminada del servidor</string>
+    <string name="reglas_editar">Editar</string>
+    <string name="reglas_eliminar">Eliminar</string>
+    <string name="reglas_inactiva">Inactiva</string>
+    <string name="reglas_dialogo_nueva">Nueva regla de negocio</string>
+    <string name="reglas_dialogo_editar">Editar regla de negocio</string>
+    <string name="reglas_campo_clave">Clave</string>
+    <string name="reglas_campo_clave_ayuda">En mayúsculas, por ejemplo MAX_PERSONAS_POR_REGISTRO</string>
+    <string name="reglas_campo_valor">Valor</string>
+    <string name="reglas_campo_descripcion">Descripción</string>
+    <string name="reglas_campo_tipo">Tipo de valor</string>
+    <string name="reglas_campo_activa">Activa</string>
+    <string name="reglas_guardar">Guardar</string>
+    <string name="reglas_cancelar">Cancelar</string>
+    <string name="reglas_confirmar_eliminar_titulo">¿Eliminar la regla?</string>
+    <string name="reglas_confirmar_eliminar_texto">Se borrará %1$s del servidor. Esta acción no se puede deshacer.</string>
+    <string name="reglas_pie">Los cambios se aplican en el siguiente registro que envíe la app. La app guarda el flujo en su propio SQLite; el backend valida y centraliza las reglas.</string>
 </resources>

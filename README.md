@@ -30,19 +30,21 @@ nunca se muestra negativo: si las salidas superan a las entradas se informa 0), 
 > **Privacidad**: el operador solo registra **conteos agregados** (cuántos hombres, mujeres, otros,
 > niños). La app no guarda nombres, RUT, rostros ni imágenes de las personas.
 
-**No hay datos ficticios ni siembra automática**: la base arranca vacía y solo contiene lo que el
-operador digita. Tampoco hay backend ni sincronización remota: **Room/SQLite es el único almacén**.
+**No hay datos ficticios ni siembra automática**: la base local arranca vacía y solo contiene lo que el
+operador digita. El flujo se guarda en **Room/SQLite** en el teléfono; las **reglas de negocio** viven
+en un backend Spring Boot opcional (ver [`docs/BACKEND_REGLAS.md`](docs/BACKEND_REGLAS.md)).
 
 ## Stack
 
 | Capa | Tecnología |
 |---|---|
 | Frontend | Kotlin, Android Studio, Jetpack Compose, Material 3, MVVM |
-| Persistencia | **Room / SQLite como único almacén de datos** (+ DataStore Preferences para el modo de análisis) |
-| Pruebas | JUnit 4 (validaciones, cálculo de resúmenes y cruce con pórticos) |
+| Persistencia | **Room / SQLite** para el flujo (+ DataStore Preferences para el modo de análisis) |
+| Reglas de negocio | **Backend Spring Boot 3 + JPA + SQLite** consumido con **Retrofit** |
+| Pruebas | JUnit 4 (validaciones, resúmenes, cruce con pórticos, reglas y capa Retrofit) |
 
-> La carpeta `backend/` (Spring Boot) queda como legado del MVP anterior y no participa del flujo
-> actual: la app no la usa ni la necesita.
+> El backend (`backend/`) es **opcional**: si no está encendido, la app sigue capturando el flujo
+> con normalidad y muestra las reglas en modo solo lectura. Ver la sección *Cómo ejecutar*.
 
 ## Modelo de datos
 
@@ -111,6 +113,9 @@ sus registros al actualizar la app.
    todo filtrable por periodo. La misma información se resume en el dashboard cuando el modo está
    activo.
 5. **Perfil**: foto del operador desde galería o cámara.
+6. **Reglas de negocio**: CRUD contra el backend Spring Boot (Retrofit). Se editan los topes de
+   personas y niños, los accesos habilitados, los catálogos de género y característica etaria y la
+   obligatoriedad de informar la compra en las salidas, sin recompilar la APK.
 
 ## Qué se tomó de cada guía
 
@@ -131,11 +136,12 @@ app/src/main/java/com/rinconsur/conteo/
 ├── data/local/          Room: AppDatabase, RegistroDao, ConteoPorticoDao
 ├── data/preferences/    ModoDataStore (DataStore de preferencias)
 ├── data/repository/     FlujoRepository (única puerta de entrada a los datos)
+├── data/remoto/         Retrofit: ApiRincon, ClienteRemoto, ReglasRemotoRepositorio, DTOs
 ├── model/               RegistroFlujo, ConteoPortico, Resumen, CrucePorticos, RegistroUiState,
-│                        RegistroErrores, GrupoConteo, Catalogos, Periodo
-├── viewmodel/           Dashboard, Registro, ConteoPorticos, Modo, Perfil, Main
+│                        RegistroErrores, GrupoConteo, Catalogos, Periodo, Reglas
+├── viewmodel/           Dashboard, Registro, ConteoPorticos, Modo, Perfil, Reglas, Main
 ├── ui/screens/          Dashboard, Registro (+ RegistroPopups e IconosRegistro), Porticos,
-│                        Modo, Analisis, Perfil
+│                        Modo, Analisis, Perfil, Reglas
 ├── ui/components/       TarjetaAcceso, PanelCrucePorticos, Graficos (barras/donas), ImagenInteligente
 ├── ui/utils/            WindowSizeUtils, Porcentajes
 └── navigation/          Screen, NavigationEvent, AppNavigation
@@ -146,13 +152,37 @@ app/src/main/res/values/strings.xml → todos los textos visibles de la UI
 ## Cómo ejecutar
 
 **App**: abrir la carpeta raíz en Android Studio (Ladybug o superior), esperar la sincronización
-de Gradle y ejecutar en un emulador API 33+. No se necesita backend ni conexión a Internet.
+de Gradle y ejecutar en un emulador API 33+. La captura de flujo no necesita backend ni Internet.
 Para la cámara (Guía 13) usa un teléfono real.
 
 ```bash
 ./gradlew :app:testDebugUnitTest    # pruebas unitarias (Windows: gradlew.bat)
 ./gradlew :app:assembleDebug        # APK de depuración
 ```
+
+**Backend de reglas (opcional)**: requiere JDK 17+ y Maven.
+
+```powershell
+cd backend
+mvn spring-boot:run      # queda escuchando en http://localhost:8080
+```
+
+Desde el emulador la app lo alcanza en `http://10.0.2.2:8080/`. En un teléfono físico hay que
+usar la IP de la red local y agregarla a `res/xml/network_security_config.xml`.
+
+```powershell
+cd backend
+mvn test                 # 5 pruebas del servidor
+```
+
+**APK firmada**: crear `keystore.properties` en la raíz (ver `docs/BACKEND_REGLAS.md`, sección 8)
+y luego:
+
+```powershell
+./gradlew :app:assembleRelease
+```
+
+Salida: `app/build/outputs/apk/release/app-release.apk`.
 
 El wrapper de Gradle ya está incluido en el repositorio.
 
@@ -181,3 +211,8 @@ Evidencias a adjuntar: capturas del Dashboard (compact y expanded) con el cruce 
 - Los conteos de pórticos se ingresan **manualmente** por ahora; si la tienda expone una API o
   exportación CSV de los pórticos, el siguiente paso es cargarlos en `conteos_portico` sin cambiar
   el resto de la app.
+- El backend se ejecuta con **SQLite** (`backend/datos/conteo.db`, ignorado por Git) para no exigir
+  un motor adicional. La firma de la APK usa `keystore.properties` + `rincon-release.jks`, ambos
+  ignorados por Git.
+- `allowBackup` sigue en `false` a propósito: los conteos son datos operativos del local y no deben
+  salir del dispositivo por respaldo en la nube.

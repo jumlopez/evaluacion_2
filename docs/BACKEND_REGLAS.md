@@ -1,0 +1,325 @@
+# Reglas de negocio: backend Spring Boot + Retrofit
+
+Documento de apoyo para entender cómo se conecta la app Android con el backend que
+administra las **reglas de negocio** del sistema de conteo.
+
+---
+
+## 1. ¿Qué problema resuelve?
+
+Las reglas del negocio (tope de personas por registro, accesos habilitados, catálogo
+de características etarias, etc.) estaban escritas dentro del código de la app. Eso
+obliga a publicar una nueva versión de la APK cada vez que la tienda cambia un
+parámetro.
+
+Ahora esas reglas viven en un servidor y la app las consume por HTTP:
+
+```
+┌──────────────────────┐        HTTP/JSON        ┌──────────────────────────┐
+│  App Android         │  ───────────────────►   │  Backend Spring Boot     │
+│  (Retrofit + Gson)   │  ◄───────────────────   │  (JPA + SQLite)          │
+└──────────────────────┘                         └──────────────────────────┘
+        Room/SQLite                                     datos/conteo.db
+     (registros de flujo)                            (reglas de negocio)
+```
+
+- **Room/SQLite en el teléfono**: sigue guardando los registros de flujo y los
+  conteos de pórticos. Funciona sin internet.
+- **SQLite en el servidor**: guarda solo las reglas de negocio. Es el único lugar
+  donde se editan.
+
+---
+
+## 2. Estructura del backend
+
+```
+backend/
+├── pom.xml
+└── src/
+    ├── main/
+    │   ├── java/com/rinconsur/conteo/api/
+    │   │   ├── ConteoApiApplication.java     arranque (crea ./datos)
+    │   │   ├── dominio/                      entidades JPA
+    │   │   │   ├── ReglaNegocio.java
+    │   │   │   ├── RegistroFlujo.java
+    │   │   │   ├── ConteoPortico.java
+    │   │   │   └── TipoRegla.java
+    │   │   ├── repositorio/                  interfaces Spring Data JPA
+    │   │   ├── dto/                          lo que viaja por JSON
+    │   │   ├── servicio/                     lógica y validaciones
+    │   │   └── web/                          controladores REST
+    │   └── resources/application.properties
+    └── test/
+        ├── java/com/rinconsur/conteo/api/
+        │   ├── FlujoServicioTest.java            3 pruebas
+        │   └── ReglaNegocioControllerTest.java   2 pruebas
+        └── resources/application.properties      SQLite en memoria
+```
+
+Capas: **web → servicio → repositorio → dominio**. El controlador nunca toca la
+base de datos; el servicio es el único que valida.
+
+---
+
+## 3. Cómo levantar el backend
+
+Requisitos: **JDK 17 o superior** y **Maven 3.9+**.
+
+```powershell
+cd backend
+mvn spring-boot:run
+```
+
+Debe aparecer `Tomcat started on port 8080`. Se crea el archivo `backend/datos/conteo.db`
+y, en el primer arranque, `ReglaNegocioServicio.sembrar()` inserta las seis reglas
+por defecto.
+
+Comprobar que responde:
+
+```powershell
+curl http://localhost:8080/api/reglas
+```
+
+Ejecutar las pruebas del servidor:
+
+```powershell
+cd backend
+mvn test
+```
+
+---
+
+## 4. Endpoints
+
+### Reglas de negocio (CRUD completo)
+
+| Método | Ruta | Qué hace | Respuesta |
+|--------|------|----------|-----------|
+| GET | `/api/reglas` | Lista todas | 200 + `ReglaNegocioDto[]` |
+| GET | `/api/reglas/{id}` | Una por id | 200 / 404 |
+| GET | `/api/reglas/clave/{clave}` | Una por clave | 200 / 404 |
+| POST | `/api/reglas` | Crea | 201 + `Location` |
+| PUT | `/api/reglas/{id}` | Actualiza | 200 / 404 |
+| DELETE | `/api/reglas/{id}` | Elimina | 204 / 404 |
+
+Cuerpo de una regla:
+
+```json
+{
+  "clave": "MAX_PERSONAS_POR_REGISTRO",
+  "valor": "500",
+  "tipo": "ENTERO",
+  "descripcion": "Tope de personas adultas por registro",
+  "activa": true
+}
+```
+
+### Flujo y pórticos
+
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| GET | `/api/flujo?acceso=1&desde=0` | Registros capturados |
+| POST | `/api/flujo` | Crea un registro validando las reglas |
+| GET | `/api/flujo/resumen` | Totales por acceso (aforo nunca negativo) |
+| GET | `/api/flujo/cruce` | Cruce pórtico vs. registrado |
+| GET | `/api/porticos?acceso=1&dia=...` | Conteos de pórtico |
+| POST | `/api/porticos` | Guarda el conteo de un acceso/día |
+
+### Errores
+
+`ManejadorErrores` traduce las excepciones a un cuerpo uniforme:
+
+```json
+{ "codigo": 400, "mensaje": "El acceso 5 no está habilitado" }
+```
+
+- `RecursoNoEncontradoException` → **404**
+- `ReglaVioladaException` y errores de validación → **400**
+
+---
+
+## 5. Las seis reglas sembradas
+
+| Clave | Valor por defecto | Tipo | Efecto |
+|-------|-------------------|------|--------|
+| `MAX_PERSONAS_POR_REGISTRO` | `500` | ENTERO | Tope de adultos por registro |
+| `MAX_NINOS_ACOMPANANTES` | `20` | ENTERO | Tope de niños acompañantes |
+| `ACCESOS_HABILITADOS` | `1,2,3,4` | TEXTO | Accesos operativos (3 en piso 1, 1 en piso 2) |
+| `CARACTERISTICAS_ETARIAS` | `Joven,Adulto,Adulto mayor` | TEXTO | Opciones que ve el operador |
+| `GENEROS_CAPTURABLES` | `FEMENINO,MASCULINO` | TEXTO | Géneros contables |
+| `COMPRA_OBLIGATORIA_EN_SALIDA` | `true` | BOOLEANO | Exige informar la compra al salir |
+
+`FlujoServicio.validarContraReglas()` aplica estas reglas en cada `POST /api/flujo`:
+acceso habilitado, cantidad dentro del tope, género y característica etaria del
+catálogo, `compro` obligatorio en `SALIDA` y prohibido en `ENTRADA`.
+
+### Cambiar una regla
+
+```powershell
+curl -X PUT http://localhost:8080/api/reglas/1 `
+  -H "Content-Type: application/json" `
+  -d '{\"clave\":\"MAX_PERSONAS_POR_REGISTRO\",\"valor\":\"300\",\"tipo\":\"ENTERO\",\"activa\":true}'
+```
+
+El cambio aplica de inmediato: no hay que recompilar la APK.
+
+---
+
+## 6. Cómo se conecta la app (Retrofit)
+
+| Archivo | Responsabilidad |
+|---------|-----------------|
+| `data/remoto/ApiRincon.kt` | Interfaz con las anotaciones `@GET`, `@POST`, `@PUT`, `@DELETE` |
+| `data/remoto/ModeloRemoto.kt` | DTOs (`ReglaRemota`, `RegistroRemoto`, …) y `aModelo()` |
+| `data/remoto/ClienteRemoto.kt` | Crea el `Retrofit` y traduce excepciones a `ResultadoRemoto` |
+| `data/remoto/ReglasRemotoRepositorio.kt` | Envuelve cada llamada en `ResultadoRemoto` |
+| `viewmodel/ReglasViewModel.kt` | Estado de la pantalla (`StateFlow`) y acciones |
+| `ui/Reglas.kt` | Pantalla de CRUD con `ReglasScreen`, `DialogoRegla`, `AvisoServidor` |
+| `model/Reglas.kt` | `ReglaNegocio`, `ClavesRegla`, `ReglasPorDefecto` |
+
+Flujo de una lectura:
+
+```
+ReglasScreen
+   └─ ReglasViewModel.cargar()
+        └─ ReglasRemotoRepositorio.listar()
+             └─ ApiRincon.listarReglas()          (Retrofit, suspend)
+                  └─ ResultadoRemoto.Ok(lista)   o   ResultadoRemoto.Error(...)
+```
+
+Ninguna llamada lanza excepciones hacia la UI: todo llega como
+`ResultadoRemoto.Ok` o `ResultadoRemoto.Error(mensaje, codigo)`.
+
+### Dirección del servidor
+
+| Escenario | URL base |
+|-----------|----------|
+| Emulador de Android Studio | `http://10.0.2.2:8080/` (valor de `ClienteRemoto.URL_EMULADOR`) |
+| Teléfono físico en la misma red | `http://192.168.x.x:8080/` |
+| Mismo equipo con `adb reverse` | `http://localhost:8080/` |
+
+`10.0.2.2` es la forma en que el emulador ve el `localhost` del PC.
+
+Android bloquea HTTP plano desde API 28, por eso existe
+`res/xml/network_security_config.xml`, que permite cleartext **solo** para
+`10.0.2.2`, `localhost` y `127.0.0.1`. Si se usa un teléfono físico hay que agregar
+la IP de la red local a ese archivo.
+
+### Funcionamiento sin servidor
+
+Si el backend está apagado, `ReglasViewModel` cae en `ReglasPorDefecto` y muestra la
+lista en modo **solo lectura** con el aviso `AvisoServidor`. La app sigue capturando
+flujo normalmente porque eso se guarda en Room, no en el servidor.
+
+---
+
+## 7. Las dos pruebas unitarias de la app
+
+### `ReglasNegocioTest` — 5 pruebas (modelo)
+
+No usa red ni base de datos. Verifica:
+
+1. `comoEntero()` convierte `"500"` y devuelve `null` con texto no numérico.
+2. `comoBooleano()` acepta `true` en cualquier combinación de mayúsculas.
+3. `comoLista()` limpia espacios y descarta elementos vacíos.
+4. `ReglasPorDefecto` cubre las seis claves con los valores esperados.
+5. El `tipo` declarado de cada regla coincide con su valor.
+
+### `ReglasRemotoTest` — 5 pruebas (capa Retrofit)
+
+Usa una implementación falsa de `ApiRincon` (`ApiFalsa`), así que **no necesita el
+backend encendido**:
+
+1. Una respuesta correcta se traduce al modelo (`ReglaRemota` → `ReglaNegocio`).
+2. `guardar()` hace `POST` cuando la regla no tiene id y `PUT` cuando ya existe.
+3. Un error 400 conserva el `mensaje` del servidor y el `codigo` HTTP.
+4. Un fallo de red (`IOException`) llega como `Error` sin mensaje del servidor.
+5. `ClienteRemoto.leerMensaje()` ignora cuerpos vacíos o que no son JSON.
+
+Ejecutar:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+Reporte HTML: `app/build/reports/tests/testDebugUnitTest/index.html`
+
+---
+
+## 8. Compilar y firmar la APK
+
+### 8.1 Por qué firmar
+
+Android solo instala APKs firmadas. La firma garantiza que la actualización venga
+del mismo autor: si se publica una versión con otra clave, el sistema rechaza la
+instalación. El `debug` se firma solo con una clave de desarrollo; para entregar hay
+que usar una clave propia.
+
+### 8.2 Crear el keystore (una sola vez)
+
+```powershell
+keytool -genkeypair -v `
+  -keystore rincon-release.jks `
+  -alias rincon `
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`-validity 10000` son unos 27 años (Google exige que la clave siga vigente en 2033).
+**Guardar el archivo y las contraseñas**: sin ellos no se puede publicar una
+actualización del mismo paquete.
+
+### 8.3 Credenciales fuera de Git
+
+`keystore.properties` en la raíz del proyecto:
+
+```properties
+storeFile=rincon-release.jks
+storePassword=TU_CONTRASEÑA
+keyAlias=rincon
+keyPassword=TU_CONTRASEÑA
+```
+
+`app/build.gradle.kts` lee ese archivo. Si no existe —por ejemplo en un clon nuevo—
+el release se compila sin firmar y el build no falla:
+
+```kotlin
+val archivoFirma = rootProject.file("keystore.properties")
+val hayFirma = archivoFirma.exists()
+...
+signingConfigs {
+    if (hayFirma) { create("release") { /* storeFile, passwords, alias */ } }
+}
+```
+
+`.gitignore` incluye `keystore.properties`, `*.jks` y `*.keystore`: **el keystore y
+las contraseñas nunca se suben al repositorio**.
+
+### 8.4 Compilar
+
+```powershell
+.\gradlew.bat :app:assembleRelease
+```
+
+Salida: `app/build/outputs/apk/release/app-release.apk`
+
+Verificar la firma:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\34.0.0\apksigner.bat" verify --print-certs `
+  app\build\outputs\apk\release\app-release.apk
+```
+
+Debe mostrar el certificado con `CN=...` y `Signer #1 certificate DN`.
+
+---
+
+## 9. Checklist de la demo
+
+1. `cd backend; mvn spring-boot:run` → esperar `Tomcat started on port 8080`.
+2. Abrir la app en el emulador → menú lateral → **Reglas de negocio**.
+3. La lista debe mostrar las seis reglas (viene del servidor, no del código).
+4. Editar `MAX_PERSONAS_POR_REGISTRO` a `300` → guardar → reabrir la pantalla y
+   confirmar el valor nuevo.
+5. Apagar el backend → volver a la pantalla: aparece el aviso y la lista en modo
+   solo lectura.
+6. Encender el backend → la edición se habilita otra vez.

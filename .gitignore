@@ -9,3 +9,11 @@ build/
 .cxx
 backend/target/
 .kotlin/
+
+# Firma de la APK: credenciales y llaves nunca se versionan
+keystore.properties
+*.jks
+*.keystore
+
+# Base de datos local del backend Spring Boot
+backend/datos/

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Los datos se guardan solo en Room/SQLite local: no se requiere Internet. -->
+    <!-- El flujo se guarda en Room/SQLite local. Internet se usa solo para el
+         backend Spring Boot de reglas de negocio (Retrofit). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Guía 13: cámara para la foto de perfil del operador.
          La galería usa GetContent() (selector del sistema) y no requiere permiso de almacenamiento. -->
@@ -14,6 +16,7 @@
         android:name=".RinconApp"
         android:allowBackup="false"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppRincon">
 

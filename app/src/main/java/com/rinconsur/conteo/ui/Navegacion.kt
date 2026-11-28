@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,14 +84,16 @@ sealed class Screen(
         R.string.pantalla_corta_perfil
     )
 
+    data object Reglas : Screen("reglas_page", R.string.pantalla_reglas)
+
     companion object {
         /** Destinos de primer nivel que aparecen en el menú lateral. */
-        val menuLateral = listOf(Dashboard, Registro, Porticos, Modo, Perfil)
+        val menuLateral = listOf(Dashboard, Registro, Porticos, Modo, Reglas, Perfil)
 
         /** Destinos de primer nivel que aparecen en la barra inferior. */
         val barraInferior = listOf(Dashboard, Registro, Porticos, Perfil)
 
-        private val todos = listOf(Dashboard, Registro, Porticos, Modo, Analisis, Perfil)
+        private val todos = listOf(Dashboard, Registro, Porticos, Modo, Analisis, Reglas, Perfil)
 
         fun desdeRuta(ruta: String?): Screen? = todos.firstOrNull { it.route == ruta }
     }
@@ -102,6 +105,7 @@ private fun icono(screen: Screen): ImageVector = when (screen) {
     Screen.Porticos -> Icons.Default.MeetingRoom
     Screen.Modo -> Icons.Default.Settings
     Screen.Analisis -> Icons.Default.BarChart
+    Screen.Reglas -> Icons.Default.Rule
     Screen.Perfil -> Icons.Default.Person
 }
 
@@ -219,6 +223,7 @@ fun AppNavigation(registroViewModel: RegistroViewModel = viewModel()) {
                         slideOutHorizontally(tween(260)) { ancho -> ancho } + fadeOut(tween(200))
                     }
                 ) { AnalisisScreen() }
+                composable(Screen.Reglas.route) { ReglasScreen() }
                 composable(Screen.Perfil.route) { PerfilScreen() }
             }
         }

@@ -1,0 +1,100 @@
+package com.rinconsur.conteo.data.remoto
+
+import com.rinconsur.conteo.model.ReglaNegocio
+import com.rinconsur.conteo.model.TipoRegla
+
+/**
+ * Cuerpo JSON que devuelve el backend cuando algo falla: `{"codigo":400,"mensaje":"..."}`.
+ * Lo produce `ManejadorErrores` en el servidor.
+ */
+data class ErrorRemoto(
+    val codigo: Int? = null,
+    val mensaje: String? = null
+)
+
+/** Regla de negocio tal como viaja por HTTP (misma forma que `ReglaNegocioDto`). */
+data class ReglaRemota(
+    val id: Long? = null,
+    val clave: String = "",
+    val valor: String = "",
+    val tipo: String? = null,
+    val descripcion: String? = null,
+    val activa: Boolean? = null,
+    val actualizadoEn: Long? = null
+) {
+
+    /** Lleva el DTO del servidor al modelo de la app. */
+    fun aModelo(): ReglaNegocio = ReglaNegocio(
+        id = id,
+        clave = clave,
+        valor = valor,
+        tipo = tipo?.let { texto -> TipoRegla.entries.firstOrNull { it.name == texto } }
+            ?: TipoRegla.TEXTO,
+        descripcion = descripcion,
+        activa = activa ?: true
+    )
+
+    companion object {
+        /** Lleva el modelo de la app al DTO que espera el servidor. */
+        fun desdeModelo(regla: ReglaNegocio): ReglaRemota = ReglaRemota(
+            id = regla.id,
+            clave = regla.clave,
+            valor = regla.valor,
+            tipo = regla.tipo.name,
+            descripcion = regla.descripcion,
+            activa = regla.activa
+        )
+    }
+}
+
+/** Registro de flujo tal como lo expone el backend. */
+data class RegistroRemoto(
+    val id: Long? = null,
+    val accesoId: Int = 1,
+    val fechaHora: Long = 0,
+    val movimiento: String = "ENTRADA",
+    val genero: String = "FEMENINO",
+    val rangoEtario: String = "Adulto",
+    val cantidad: Int = 1,
+    val ninosAcompanantes: Int = 0,
+    val compro: Boolean? = null
+)
+
+/** Conteo del pórtico de un acceso en un día. */
+data class PorticoRemoto(
+    val id: Long? = null,
+    val accesoId: Int = 1,
+    val fechaMillis: Long = 0,
+    val personas: Int = 0,
+    val actualizadoEn: Long? = null
+)
+
+/** Totales por acceso que calcula el servidor. */
+data class ResumenRemoto(
+    val accesoId: Int = 0,
+    val personasEntradas: Int = 0,
+    val personasSalidas: Int = 0,
+    val aforoNeto: Int = 0,
+    val compradores: Int = 0,
+    val ninosEntradas: Int = 0,
+    val ninosSalidas: Int = 0,
+    val pctCompra: Double? = null
+)
+
+/** Fila del cruce entre pórticos y lo registrado desde las cámaras. */
+data class FilaCruceRemota(
+    val accesoId: Int = 0,
+    val porticoPersonas: Int = 0,
+    val registradoEntradas: Int = 0,
+    val registradoSalidas: Int = 0,
+    val registradoTotal: Int = 0,
+    val diferencia: Int = 0
+)
+
+data class CruceRemoto(
+    val filas: List<FilaCruceRemota> = emptyList(),
+    val totalPorticoPersonas: Int = 0,
+    val totalRegistrado: Int = 0,
+    val diferencia: Int = 0,
+    val cobertura: Double? = null
+)
