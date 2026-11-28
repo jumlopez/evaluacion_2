@@ -3,6 +3,8 @@ package com.rinconsur.conteo.api.servicio;
 import com.rinconsur.conteo.api.dominio.ReglaNegocio;
 import com.rinconsur.conteo.api.dominio.TipoRegla;
 import com.rinconsur.conteo.api.dto.ReglaNegocioDto;
+import com.rinconsur.conteo.api.exception.ConflictException;
+import com.rinconsur.conteo.api.exception.ResourceNotFoundException;
 import com.rinconsur.conteo.api.repositorio.ReglaNegocioRepositorio;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
@@ -79,7 +81,7 @@ public class ReglaNegocioServicio {
     public ReglaNegocioDto obtenerPorClave(String clave) {
         return repositorio.findByClave(clave)
                 .map(ReglaNegocioServicio::aDto)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "No existe la regla con clave " + clave));
     }
 
@@ -87,7 +89,7 @@ public class ReglaNegocioServicio {
     public ReglaNegocioDto crear(ReglaNegocioDto dto) {
         String clave = dto.clave().trim();
         if (repositorio.existsByClave(clave)) {
-            throw new ReglaVioladaException("Ya existe una regla con la clave " + clave);
+            throw new ConflictException("Ya existe una regla con la clave " + clave);
         }
         ReglaNegocio regla = new ReglaNegocio(
                 clave,
@@ -104,7 +106,7 @@ public class ReglaNegocioServicio {
         ReglaNegocio regla = buscar(id);
         String clave = dto.clave().trim();
         if (repositorio.existsByClaveAndIdNot(clave, id)) {
-            throw new ReglaVioladaException("Ya existe otra regla con la clave " + clave);
+            throw new ConflictException("Ya existe otra regla con la clave " + clave);
         }
         regla.setClave(clave);
         regla.setValor(dto.valor().trim());
@@ -124,7 +126,7 @@ public class ReglaNegocioServicio {
 
     private ReglaNegocio buscar(long id) {
         return repositorio.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "No existe la regla con id " + id));
     }
 

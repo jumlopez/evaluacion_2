@@ -188,11 +188,11 @@ class FlujoRemotoTest {
     }
 }
 
-/** Respuesta 400 con el cuerpo de error que produce `ManejadorErrores` en el servidor. */
+/** Respuesta 400 con el cuerpo de error que produce `GlobalExceptionHandler` en el servidor. */
 private fun errorDelServidor(): HttpException = HttpException(
     Response.error<Any>(
         400,
-        """{"codigo":400,"mensaje":"El acceso 9 no está habilitado"}"""
+        """{"status":400,"message":"El acceso 9 no está habilitado"}"""
             .toResponseBody("application/json".toMediaType())
     )
 )

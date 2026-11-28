@@ -56,7 +56,7 @@ object ClienteRemoto {
 
     /**
      * Convierte una excepción de Retrofit en [ResultadoRemoto.Error]. Si el servidor
-     * respondió con `{codigo, mensaje}` se conserva ese mensaje y el código HTTP.
+     * respondió con `{status, message}` se conserva ese mensaje y el código HTTP.
      */
     fun errorDe(error: Throwable): ResultadoRemoto.Error = when (error) {
         is HttpException -> ResultadoRemoto.Error(
@@ -69,7 +69,7 @@ object ClienteRemoto {
 
     internal fun leerMensaje(cuerpo: String?): String? {
         if (cuerpo.isNullOrBlank()) return null
-        return runCatching { gson.fromJson(cuerpo, ErrorRemoto::class.java)?.mensaje }
+        return runCatching { gson.fromJson(cuerpo, ErrorRemoto::class.java)?.message }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
     }

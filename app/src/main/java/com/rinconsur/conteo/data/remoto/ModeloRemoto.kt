@@ -4,12 +4,16 @@ import com.rinconsur.conteo.model.ReglaNegocio
 import com.rinconsur.conteo.model.TipoRegla
 
 /**
- * Cuerpo JSON que devuelve el backend cuando algo falla: `{"codigo":400,"mensaje":"..."}`.
- * Lo produce `ManejadorErrores` en el servidor.
+ * Cuerpo JSON que devuelve el backend cuando algo falla:
+ * `{"timestamp":"...","status":400,"message":"...","errors":{"campo":"..."}}`.
+ * Lo produce `GlobalExceptionHandler` en el servidor; `errors` solo viene en los
+ * fallos de validación.
  */
 data class ErrorRemoto(
-    val codigo: Int? = null,
-    val mensaje: String? = null
+    val timestamp: String? = null,
+    val status: Int? = null,
+    val message: String? = null,
+    val errors: Map<String, String>? = null
 )
 
 /** Regla de negocio tal como viaja por HTTP (misma forma que `ReglaNegocioDto`). */

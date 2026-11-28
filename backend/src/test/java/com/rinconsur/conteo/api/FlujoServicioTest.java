@@ -3,11 +3,11 @@ package com.rinconsur.conteo.api;
 import com.rinconsur.conteo.api.dto.ConteoPorticoDto;
 import com.rinconsur.conteo.api.dto.RegistroDto;
 import com.rinconsur.conteo.api.dto.ResumenAccesoDto;
+import com.rinconsur.conteo.api.exception.BusinessRuleException;
 import com.rinconsur.conteo.api.repositorio.ConteoPorticoRepositorio;
 import com.rinconsur.conteo.api.repositorio.RegistroFlujoRepositorio;
 import com.rinconsur.conteo.api.servicio.FlujoServicio;
 import com.rinconsur.conteo.api.servicio.PorticoServicio;
-import com.rinconsur.conteo.api.servicio.ReglaVioladaException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,29 +52,29 @@ class FlujoServicioTest {
     void crearAplicaLasReglasDeNegocio() {
         // Acceso inexistente: solo se habilitan los accesos 1 a 4.
         assertThatThrownBy(() -> flujo.crear(entrada(9, "FEMENINO", "Joven", 1, 0)))
-                .isInstanceOf(ReglaVioladaException.class)
+                .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("no está habilitado");
 
         // Más personas que el tope de la regla MAX_PERSONAS_POR_REGISTRO (500).
         assertThatThrownBy(() -> flujo.crear(entrada(1, "FEMENINO", "Joven", 501, 0)))
-                .isInstanceOf(ReglaVioladaException.class)
+                .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("máximo de 500");
 
         // Característica etaria fuera del catálogo.
         assertThatThrownBy(() -> flujo.crear(entrada(1, "FEMENINO", "18-29", 1, 0)))
-                .isInstanceOf(ReglaVioladaException.class)
+                .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("característica etaria");
 
         // La compra solo se informa en las salidas.
         assertThatThrownBy(() -> flujo.crear(new RegistroDto(
                 null, 1, ahora, "ENTRADA", "MASCULINO", "Adulto", 2, 0, true)))
-                .isInstanceOf(ReglaVioladaException.class)
+                .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("solo se informa en las salidas");
 
         // La regla COMPRA_OBLIGATORIA_EN_SALIDA exige el dato al salir.
         assertThatThrownBy(() -> flujo.crear(new RegistroDto(
                 null, 1, ahora, "SALIDA", "MASCULINO", "Adulto", 2, 0, null)))
-                .isInstanceOf(ReglaVioladaException.class)
+                .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("deben informar si la persona compró");
 
         // Y un registro que cumple todo se guarda sin problema.

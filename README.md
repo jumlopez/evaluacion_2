@@ -177,7 +177,7 @@ usar la IP de la red local y agregarla a `res/xml/network_security_config.xml`.
 
 ```powershell
 cd backend
-mvn test                 # 6 pruebas del servidor
+mvn test                 # 7 pruebas del servidor
 ```
 
 **APK firmada**: crear `keystore.properties` en la raíz (ver `docs/BACKEND_REGLAS.md`, sección 8)

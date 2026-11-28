@@ -29,7 +29,7 @@ import java.io.IOException
  * [ReglasRemotoRepositorio] y se verifica que
  *  - una respuesta correcta se envuelva en `ResultadoRemoto.Ok` y se traduzca al modelo,
  *  - `guardar()` haga POST cuando la regla no tiene id y PUT cuando ya existe,
- *  - un error del servidor (`{codigo, mensaje}`) llegue como `ResultadoRemoto.Error`
+ *  - un error del servidor (`{status, message}`) llegue como `ResultadoRemoto.Error`
  *    con el mensaje y el código HTTP,
  *  - un fallo de red (sin conexión) llegue como `Error` sin mensaje del servidor.
  */
@@ -161,7 +161,7 @@ class ReglasRemotoTest {
         val api = ApiFalsa().apply {
             error = errorHttp(
                 400,
-                """{"codigo":400,"mensaje":"El valor debe ser numérico"}"""
+                """{"status":400,"message":"El valor debe ser numérico"}"""
             )
         }
 
@@ -191,7 +191,7 @@ class ReglasRemotoTest {
         assertNull(ClienteRemoto.leerMensaje("no soy json"))
         assertEquals(
             "Acceso no habilitado",
-            ClienteRemoto.leerMensaje("""{"codigo":400,"mensaje":"Acceso no habilitado"}""")
+            ClienteRemoto.leerMensaje("""{"status":400,"message":"Acceso no habilitado"}""")
         )
     }
 }

@@ -75,13 +75,29 @@ class ReglaNegocioControllerTest {
     }
 
     @Test
-    @DisplayName("Una regla sin clave responde 400 con el cuerpo de error de la API")
+    @DisplayName("Una regla sin clave responde 400 con el cuerpo de error uniforme")
     void validacionDevuelveErrorLegible() throws Exception {
         mvc.perform(post("/api/reglas")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"clave\":\"\",\"valor\":\"x\",\"tipo\":\"TEXTO\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.codigo").value(400))
-                .andExpect(jsonPath("$.mensaje").exists());
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("clave: la clave es obligatoria"))
+                .andExpect(jsonPath("$.errors.clave").exists());
+    }
+
+    @Test
+    @DisplayName("Una clave repetida responde 409 Conflict")
+    void claveDuplicadaDevuelveConflicto() throws Exception {
+        String cuerpo = """
+                {"clave":"MAX_NINOS_ACOMPANANTES","valor":"5","tipo":"ENTERO"}
+                """;
+        mvc.perform(post("/api/reglas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").exists());
     }
 }

@@ -46,18 +46,24 @@ backend/
     │   │   │   └── TipoRegla.java
     │   │   ├── repositorio/                  interfaces Spring Data JPA
     │   │   ├── dto/                          lo que viaja por JSON
+    │   │   ├── exception/                    excepciones propias y manejador global
+    │   │   │   ├── ResourceNotFoundException.java   404
+    │   │   │   ├── ConflictException.java           409
+    │   │   │   ├── BusinessRuleException.java       400
+    │   │   │   └── GlobalExceptionHandler.java      JSON uniforme de error
     │   │   ├── servicio/                     lógica y validaciones
     │   │   └── web/                          controladores REST
     │   └── resources/application.properties
     └── test/
         ├── java/com/rinconsur/conteo/api/
         │   ├── FlujoServicioTest.java            4 pruebas
-        │   └── ReglaNegocioControllerTest.java   2 pruebas
+        │   └── ReglaNegocioControllerTest.java   3 pruebas
         └── resources/application.properties      SQLite en memoria
 ```
 
-Capas: **web → servicio → repositorio → dominio**. El controlador nunca toca la
-base de datos; el servicio es el único que valida.
+Capas: **web → servicio → repositorio → dominio**, con **exception** como salida
+transversal. El controlador nunca toca la base de datos; el servicio es el único que
+valida y el único que lanza las excepciones de negocio.
 
 ---
 
@@ -80,7 +86,7 @@ Comprobar que responde:
 curl http://localhost:8080/api/reglas
 ```
 
-Ejecutar las pruebas del servidor (6 en total):
+Ejecutar las pruebas del servidor (7 en total):
 
 ```powershell
 cd backend
@@ -137,14 +143,29 @@ repetir la sincronización sin miedo:
 
 ### Errores
 
-`ManejadorErrores` traduce las excepciones a un cuerpo uniforme:
+`GlobalExceptionHandler` (`@RestControllerAdvice`) traduce cualquier excepción a un
+cuerpo uniforme, así Retrofit nunca recibe una página de error HTML:
 
 ```json
-{ "codigo": 400, "mensaje": "El acceso 5 no está habilitado" }
+{
+  "timestamp": "2026-11-28T16:52:03.444",
+  "status": 400,
+  "message": "clave: la clave es obligatoria",
+  "errors": { "clave": "la clave es obligatoria" }
+}
 ```
 
-- `RecursoNoEncontradoException` → **404**
-- `ReglaVioladaException` y errores de validación → **400**
+| Excepción | HTTP | Cuándo |
+|-----------|------|--------|
+| `ResourceNotFoundException` | **404** | id o clave que no existe |
+| `ConflictException` | **409** | clave duplicada al crear o renombrar |
+| `BusinessRuleException` | **400** | regla de negocio violada (acceso no habilitado, tope excedido…) |
+| `DataIntegrityViolationException` | **409** | la base rechaza el borrado o la escritura |
+| `MethodArgumentNotValidException` | **400** | `@Valid` falló; trae el mapa `errors` por campo |
+
+`errors` solo aparece en los fallos de validación. La app lee `message` en
+`ClienteRemoto.leerMensaje()` y lo muestra tal cual, por eso el `message` de
+validación incluye el primer campo con problema.
 
 ---
 

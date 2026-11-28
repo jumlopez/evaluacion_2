@@ -4,6 +4,8 @@ import com.rinconsur.conteo.api.dominio.RegistroFlujo;
 import com.rinconsur.conteo.api.dto.CruceDto;
 import com.rinconsur.conteo.api.dto.RegistroDto;
 import com.rinconsur.conteo.api.dto.ResumenAccesoDto;
+import com.rinconsur.conteo.api.exception.BusinessRuleException;
+import com.rinconsur.conteo.api.exception.ResourceNotFoundException;
 import com.rinconsur.conteo.api.repositorio.ConteoPorticoRepositorio;
 import com.rinconsur.conteo.api.repositorio.RegistroFlujoRepositorio;
 import org.springframework.stereotype.Service;
@@ -188,47 +190,47 @@ public class FlujoServicio {
     /** Aplica las reglas activas del servidor sobre el registro recibido. */
     private void validarContraReglas(RegistroDto dto) {
         if (!reglas.accesos().contains(dto.accesoId())) {
-            throw new ReglaVioladaException(
+            throw new BusinessRuleException(
                     "El acceso " + dto.accesoId() + " no está habilitado en las reglas de negocio");
         }
         int maxPersonas = reglas.entero(
                 ReglaNegocioServicio.MAX_PERSONAS_POR_REGISTRO,
                 ReglaNegocioServicio.PERSONAS_POR_DEFECTO);
         if (dto.cantidad() > maxPersonas) {
-            throw new ReglaVioladaException(
+            throw new BusinessRuleException(
                     "La cantidad supera el máximo de " + maxPersonas + " personas por registro");
         }
         int maxNinos = reglas.entero(
                 ReglaNegocioServicio.MAX_NINOS_ACOMPANANTES,
                 ReglaNegocioServicio.NINOS_POR_DEFECTO);
         if (ninos(dto) > maxNinos) {
-            throw new ReglaVioladaException(
+            throw new BusinessRuleException(
                     "Los niños acompañantes superan el máximo de " + maxNinos + " por registro");
         }
         if (!reglas.lista(ReglaNegocioServicio.GENEROS_CAPTURABLES,
                 ReglaNegocioServicio.GENEROS_POR_DEFECTO).contains(dto.genero())) {
-            throw new ReglaVioladaException("El género " + dto.genero() + " no está permitido");
+            throw new BusinessRuleException("El género " + dto.genero() + " no está permitido");
         }
         if (!reglas.lista(ReglaNegocioServicio.CARACTERISTICAS_ETARIAS,
                 ReglaNegocioServicio.EDADES_POR_DEFECTO).contains(dto.rangoEtario())) {
-            throw new ReglaVioladaException(
+            throw new BusinessRuleException(
                     "La característica etaria " + dto.rangoEtario() + " no está permitida");
         }
         boolean compraObligatoria = reglas.booleano(
                 ReglaNegocioServicio.COMPRA_OBLIGATORIA_EN_SALIDA, false);
         if (SALIDA.equals(dto.movimiento()) && compraObligatoria && dto.compro() == null) {
-            throw new ReglaVioladaException(
+            throw new BusinessRuleException(
                     "Las salidas deben informar si la persona compró");
         }
         if (ENTRADA.equals(dto.movimiento()) && dto.compro() != null) {
-            throw new ReglaVioladaException(
+            throw new BusinessRuleException(
                     "La compra solo se informa en las salidas");
         }
     }
 
     private RegistroFlujo buscar(long id) {
         return registros.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "No existe el registro con id " + id));
     }
 

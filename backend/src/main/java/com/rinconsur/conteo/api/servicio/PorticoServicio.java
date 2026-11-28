@@ -2,6 +2,7 @@ package com.rinconsur.conteo.api.servicio;
 
 import com.rinconsur.conteo.api.dominio.ConteoPortico;
 import com.rinconsur.conteo.api.dto.ConteoPorticoDto;
+import com.rinconsur.conteo.api.exception.ResourceNotFoundException;
 import com.rinconsur.conteo.api.repositorio.ConteoPorticoRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,7 +76,7 @@ public class PorticoServicio {
 
     private ConteoPortico buscar(long id) {
         return repositorio.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "No existe el conteo de pórtico con id " + id));
     }
 
