@@ -38,7 +38,10 @@ data class ReglasUiState(
  */
 class ReglasViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repositorio: ReglasRemotoRepositorio = (application as RinconApp).reglasRemoto
+    // Getter y no campo: si el operador cambia la IP del servidor en Perfil, el
+    // repositorio tiene que apuntar al cliente Retrofit nuevo.
+    private val repositorio: ReglasRemotoRepositorio
+        get() = getApplication<RinconApp>().reglasRemoto
 
     private val _estado = MutableStateFlow(ReglasUiState())
     val estado: StateFlow<ReglasUiState> = _estado.asStateFlow()

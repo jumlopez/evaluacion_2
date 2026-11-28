@@ -172,4 +172,15 @@
     <string name="sync_sin_datos">Todavía no hay datos guardados en el teléfono para enviar.</string>
     <string name="sync_resultado">Flujo: %1$d de %2$d registros · Pórticos: %3$d de %4$d conteos</string>
     <string name="sync_sin_conexion">Sin conexión con el servidor. Los datos siguen guardados en el teléfono; revisa que el backend esté en marcha en el puerto 8080.</string>
+
+    <!-- Dirección del backend (Perfil) -->
+    <string name="servidor_titulo">Servidor del backend</string>
+    <string name="servidor_descripcion">Escribe la IP del PC donde corre Spring Boot. En el emulador es 10.0.2.2; en un teléfono es la IPv4 del PC (comando ipconfig) con el teléfono en la misma red Wi-Fi.</string>
+    <string name="servidor_url">URL del servidor</string>
+    <string name="servidor_probar">Guardar y probar</string>
+    <string name="servidor_probando">Probando…</string>
+    <string name="servidor_emulador">Usar 10.0.2.2 (emulador)</string>
+    <string name="servidor_conectado">Conectado. El servidor devolvió %1$d reglas.</string>
+    <string name="servidor_sin_conexion">No se pudo conectar. Revisa la IP, que el PC y el teléfono estén en la misma red y que el firewall permita el puerto 8080.</string>
+    <string name="servidor_url_invalida">Escribe una dirección válida, por ejemplo 192.168.1.10 o http://192.168.1.10:8080</string>
 </resources>

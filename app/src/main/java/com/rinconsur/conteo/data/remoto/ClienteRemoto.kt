@@ -1,5 +1,6 @@
 package com.rinconsur.conteo.data.remoto
 
+import android.os.Build
 import com.google.gson.Gson
 import okhttp3.OkHttpClient
 import retrofit2.HttpException
@@ -27,20 +28,69 @@ fun <T> ResultadoRemoto<T>.datosONull(): T? = (this as? ResultadoRemoto.Ok)?.dat
 /**
  * Crea el cliente Retrofit que habla con el backend Spring Boot.
  *
- * `10.0.2.2` es el `localhost` del PC visto desde el emulador de Android. En un
- * teléfono físico hay que pasar la IP de la red local, por ejemplo
- * `http://192.168.1.10:8080/`, y esa IP debe estar permitida en
- * `res/xml/network_security_config.xml`.
+ * La URL base se puede cambiar en caliente desde Perfil (ver [com.rinconsur.conteo.data.ServidorPreferido]),
+ * así que la app funciona igual en el emulador y en un teléfono físico sin
+ * recompilar: basta escribir la IP del PC donde corre Spring Boot.
  */
 object ClienteRemoto {
 
+    /** `localhost` del PC visto desde el emulador de Android Studio. */
     const val URL_EMULADOR = "http://10.0.2.2:8080/"
+
+    /**
+     * Valor de arranque en un teléfono físico: la IPv4 del PC que corre Spring
+     * Boot en la misma red Wi-Fi. Cambia según la red, por eso la app permite
+     * reescribirla desde Perfil sin recompilar.
+     */
+    const val URL_TELEFONO = "http://192.168.1.104:8080/"
 
     private const val SEGUNDOS_ESPERA = 15L
 
     private val gson = Gson()
 
-    fun crear(baseUrl: String = URL_EMULADOR): ApiRincon {
+    /**
+     * URL de arranque: `10.0.2.2` en el emulador y la IP de [URL_TELEFONO] en un
+     * teléfono. [emulador] se puede pasar en los tests, donde no hay `Build`.
+     */
+    fun urlPorDefecto(emulador: Boolean = esEmulador()): String =
+        if (emulador) URL_EMULADOR else URL_TELEFONO
+
+    private fun esEmulador(): Boolean =
+        Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.contains("emulator") ||
+            Build.MODEL.contains("sdk", ignoreCase = true) ||
+            Build.PRODUCT.contains("sdk", ignoreCase = true)
+
+    /**
+     * Deja la URL en la forma que exige Retrofit: esquema `http`/`https`, un host
+     * y barra final. Devuelve null si el texto no sirve.
+     *
+     * "192.168.1.10"        -> "http://192.168.1.10:8080/"
+     * "http://pc:8080"      -> "http://pc:8080/"
+     */
+    fun normalizarBase(texto: String): String? {
+        val limpio = texto.trim()
+        if (limpio.isEmpty()) return null
+        val conEsquema = when {
+            limpio.startsWith("http://", ignoreCase = true) -> limpio
+            limpio.startsWith("https://", ignoreCase = true) -> limpio
+            else -> "http://$limpio"
+        }
+        val conPuerto = when {
+            Regex(":[0-9]+").containsMatchIn(conEsquema) -> conEsquema
+            conEsquema.startsWith("https://", ignoreCase = true) -> conEsquema
+            else -> {
+                val corte = conEsquema.indexOf("://") + 3
+                val host = conEsquema.substring(corte).trimEnd('/')
+                if (host.isEmpty()) return null else conEsquema.substring(0, corte) + host + ":8080"
+            }
+        }
+        val conBarra = if (conPuerto.endsWith("/")) conPuerto else "$conPuerto/"
+        val host = conBarra.substringAfter("://").substringBefore("/")
+        return conBarra.takeIf { host.isNotBlank() && !host.contains(" ") }
+    }
+
+    fun crear(baseUrl: String = urlPorDefecto()): ApiRincon {
         require(baseUrl.endsWith("/")) { "La URL base debe terminar en /" }
         val cliente = OkHttpClient.Builder()
             .connectTimeout(SEGUNDOS_ESPERA, TimeUnit.SECONDS)

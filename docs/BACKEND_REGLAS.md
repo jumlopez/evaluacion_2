@@ -226,18 +226,27 @@ Ninguna llamada lanza excepciones hacia la UI: todo llega como
 
 ### Dirección del servidor
 
-| Escenario | URL base |
-|-----------|----------|
-| Emulador de Android Studio | `http://10.0.2.2:8080/` (valor de `ClienteRemoto.URL_EMULADOR`) |
-| Teléfono físico en la misma red | `http://192.168.x.x:8080/` |
-| Mismo equipo con `adb reverse` | `http://localhost:8080/` |
+La URL base se puede cambiar **en caliente** desde la app, sin recompilar: menú
+lateral → **Perfil** → tarjeta *Servidor del backend* → escribir la IP → **Guardar
+y probar**. La app guarda la URL en `SharedPreferences` (`ServidorPreferido`),
+reconstruye el cliente Retrofit y hace un `GET /api/reglas` real; si responde,
+muestra `Conectado. El servidor devolvió 6 reglas.`
 
-`10.0.2.2` es la forma en que el emulador ve el `localhost` del PC.
+| Escenario | URL base | Origen |
+|-----------|----------|--------|
+| Emulador de Android Studio | `http://10.0.2.2:8080/` | `ClienteRemoto.URL_EMULADOR` |
+| Teléfono físico en la misma red | `http://192.168.x.x:8080/` | `ClienteRemoto.URL_TELEFONO` (valor de arranque) |
+| Mismo equipo con `adb reverse` | `http://localhost:8080/` | se escribe en Perfil |
 
-Android bloquea HTTP plano desde API 28, por eso existe
-`res/xml/network_security_config.xml`, que permite cleartext **solo** para
-`10.0.2.2`, `localhost` y `127.0.0.1`. Si se usa un teléfono físico hay que agregar
-la IP de la red local a ese archivo.
+`ClienteRemoto.urlPorDefecto()` decide el valor de arranque: `10.0.2.2` si la app
+corre en un emulador y `URL_TELEFONO` si corre en un teléfono. `normalizarBase()`
+acepta lo que la gente escribe de verdad (`192.168.1.104`, `http://pc:8080`,
+con o sin barra final) y devuelve `null` si el texto no es una dirección.
+
+Android bloquea HTTP plano desde API 28, así que `res/xml/network_security_config.xml`
+usa `<base-config cleartextTrafficPermitted="true" />`. Se permite cleartext para
+cualquier destino porque la IP del PC cambia con la red Wi-Fi; si el backend pasara
+a Internet habría que servir HTTPS y quitar esa excepción.
 
 ### Funcionamiento sin servidor
 
@@ -283,7 +292,7 @@ Detalles de implementación:
 
 Las tres primeras clases son las que cubren la integración con el servidor; el resto
 (`CrucePorticosTest`, `PorcentajesTest`, `ResumenTest`, `ValidacionesTest`) ya
-existían para la lógica local. En total la suite tiene **49 pruebas**.
+existían para la lógica local. En total la suite tiene **55 pruebas**.
 
 ### `ReglasNegocioTest` — 5 pruebas (modelo)
 
@@ -315,6 +324,18 @@ También con una `ApiFlujoFalsa`, sin backend encendido:
 3. Un registro rechazado por el servidor no impide que se envíen los siguientes.
 4. Si falla la conexión, se corta después del primer intento (no espera un timeout por registro).
 5. Una lista vacía no hace ninguna llamada.
+
+### `ServidorUrlTest` — 6 pruebas (dirección del servidor)
+
+Cubre `ClienteRemoto.normalizarBase()` y `urlPorDefecto()`, que es lo que el
+operador usa en Perfil cuando el APK ya está en el teléfono:
+
+1. Solo la IP (`192.168.1.10`) → `http://192.168.1.10:8080/`.
+2. Se respeta el puerto escrito (`http://192.168.1.10:9090` → `…:9090/`).
+3. Los espacios alrededor y la barra final no se duplican.
+4. Un `https://` sin puerto no recibe `:8080`.
+5. Texto vacío o con espacios dentro → `null`.
+6. `urlPorDefecto(emulador = true)` da `10.0.2.2` y `false` da la IP del teléfono.
 
 Ejecutar:
 
@@ -418,3 +439,95 @@ Debe mostrar el certificado con `CN=...` y `Signer #1 certificate DN`.
     prueba de que la sincronización es idempotente.
 11. `curl http://localhost:8080/api/flujo/cruce` → comparar `porticoPersonas` con
     `registrado` y ver la `cobertura` entre 0 y 1.
+
+---
+
+## 10. Probar desde un teléfono físico
+
+Esta es la prueba que importa cuando el profesor evalúa **el APK instalado en el
+teléfono**, no el emulador. Son cuatro cosas: IP, firewall, misma red y la URL en
+la app.
+
+### 10.1 Averiguar la IP del PC
+
+```powershell
+ipconfig | Select-String "IPv4"
+```
+
+Anotar la IPv4 de la interfaz que comparte con el teléfono (normalmente la de
+`Wi-Fi`, por ejemplo `192.168.1.104`). Esa IP **cambia** cada vez que el PC se
+conecta a otra red; por eso la app deja reescribirla sin recompilar.
+
+### 10.2 Abrir el puerto 8080 en el firewall
+
+Spring Boot ya escucha en todas las interfaces (`server.port=8080`, sin
+`server.address`, así que el bind es `0.0.0.0`/`::`). Lo que suele faltar es el
+permiso de Windows. En PowerShell **como administrador**:
+
+```powershell
+New-NetFirewallRule -DisplayName "Rincon API 8080" `
+  -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow `
+  -Profile Private,Domain
+```
+
+Comprobación rápida desde el propio PC, usando la IP de red y no `localhost`:
+
+```powershell
+curl http://192.168.1.104:8080/api/reglas
+```
+
+Si esto responde pero el teléfono no, el problema es el firewall o la red, no la app.
+
+Además, la red Wi-Fi debe estar en perfil **Privada**. Si está en Pública, Windows
+bloquea casi todo:
+
+```powershell
+Get-NetConnectionProfile | Select-Object Name,NetworkCategory
+```
+
+### 10.3 Misma red y sin aislamiento de clientes
+
+El teléfono y el PC tienen que estar en la **misma** red Wi-Fi. En redes de
+universidad o de hotel suele haber *client isolation*: los equipos se ven a
+Internet pero no entre sí. Síntoma típico: `curl` funciona en el PC y la app en el
+teléfono dice *No se pudo conectar*.
+
+Salida rápida para la demo: usar el **hotspot del teléfono**. El PC se conecta al
+hotspot, se vuelve a mirar la IP con `ipconfig` y esa IP se escribe en Perfil.
+
+### 10.4 Instalar el APK y apuntar la app al PC
+
+```powershell
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
+
+Luego, en el teléfono:
+
+1. Abrir la app → menú lateral → **Perfil**.
+2. En *Servidor del backend*, escribir la IP del paso 10.1 (basta `192.168.1.104`:
+   la app agrega `http://` y `:8080`).
+3. Pulsar **Guardar y probar**. Debe aparecer
+   `Conectado. El servidor devolvió 6 reglas.`
+4. Ir a **Reglas de negocio**: las seis reglas vienen del servidor.
+5. En **Registro rápido**, guardar una captura y después, en el PC:
+
+   ```powershell
+   curl http://localhost:8080/api/flujo
+   ```
+
+   El registro del teléfono tiene que aparecer ahí.
+
+El botón **Usar 10.0.2.2 (emulador)** devuelve la app al valor del emulador cuando
+se vuelve a Android Studio.
+
+### 10.5 Si sigue sin conectar
+
+| Síntoma | Causa probable | Solución |
+|---------|----------------|----------|
+| `No se pudo conectar…` | IP equivocada o red distinta | repetir 10.1 y 10.3 |
+| `No se pudo conectar…` con `curl` OK en el PC | firewall | paso 10.2 |
+| Funciona en el emulador y no en el teléfono | URL `10.0.2.2` guardada | escribir la IP real en Perfil |
+| El servidor no arranca: *Port 8080 was already in use* | otro `java` con el puerto tomado | `Get-NetTCPConnection -LocalPort 8080 -State Listen` y cerrar ese proceso |
+
+La app guarda igual en Room cuando el servidor no responde, así que una caída de
+red durante la demo no pierde datos: al final se pulsa **Sincronizar todo**.

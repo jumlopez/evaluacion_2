@@ -172,8 +172,11 @@ cd backend
 mvn spring-boot:run      # queda escuchando en http://localhost:8080
 ```
 
-Desde el emulador la app lo alcanza en `http://10.0.2.2:8080/`. En un teléfono físico hay que
-usar la IP de la red local y agregarla a `res/xml/network_security_config.xml`.
+Desde el emulador la app lo alcanza en `http://10.0.2.2:8080/`. En un teléfono físico la
+dirección se escribe **dentro de la app** (menú lateral → **Perfil** → *Servidor del backend*):
+basta la IPv4 del PC (`ipconfig`) y el botón **Guardar y probar**. No hay que recompilar ni
+tocar `res/xml/network_security_config.xml`, que ya permite HTTP plano en la red local.
+Detalle paso a paso en `docs/BACKEND_REGLAS.md`, sección 10.
 
 ```powershell
 cd backend

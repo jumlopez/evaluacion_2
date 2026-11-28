@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
@@ -28,7 +29,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,13 +44,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rinconsur.conteo.R
+import com.rinconsur.conteo.data.remoto.ClienteRemoto
 import com.rinconsur.conteo.viewmodel.ModoViewModel
 import com.rinconsur.conteo.viewmodel.PerfilViewModel
+import com.rinconsur.conteo.viewmodel.ServidorViewModel
 
 private val COLOR_ACTIVO = Color(0xFF2E7D32)
 private val COLOR_INACTIVO = Color(0xFF1E88E5)
@@ -206,7 +212,7 @@ fun PerfilScreen(modifier: Modifier = Modifier, viewModel: PerfilViewModel = vie
     }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -230,6 +236,76 @@ fun PerfilScreen(modifier: Modifier = Modifier, viewModel: PerfilViewModel = vie
         mensaje?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Spacer(Modifier.height(24.dp))
+        TarjetaServidor()
+    }
+}
+
+/**
+ * Dirección del backend editable en caliente: el APK instalado en el teléfono
+ * apunta a la IP del PC sin necesidad de recompilar.
+ */
+@Composable
+private fun TarjetaServidor(
+    modifier: Modifier = Modifier,
+    viewModel: ServidorViewModel = viewModel()
+) {
+    val estado by viewModel.estado.collectAsStateWithLifecycle()
+
+    Card(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                stringResource(R.string.servidor_titulo),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.servidor_descripcion),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = estado.url,
+                onValueChange = viewModel::cambiarUrl,
+                label = { Text(stringResource(R.string.servidor_url)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = viewModel::probar,
+                enabled = !estado.probando,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    stringResource(
+                        if (estado.probando) R.string.servidor_probando else R.string.servidor_probar
+                    )
+                )
+            }
+            TextButton(
+                onClick = { viewModel.cambiarUrl(ClienteRemoto.URL_EMULADOR) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.servidor_emulador))
+            }
+            estado.mensaje?.let {
+                Text(
+                    it,
+                    color = COLOR_ACTIVO,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            estado.error?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 }

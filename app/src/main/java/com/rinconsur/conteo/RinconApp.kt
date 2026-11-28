@@ -3,6 +3,7 @@ package com.rinconsur.conteo
 import android.app.Application
 import com.rinconsur.conteo.data.AppDatabase
 import com.rinconsur.conteo.data.FlujoRepository
+import com.rinconsur.conteo.data.ServidorPreferido
 import com.rinconsur.conteo.data.remoto.ApiRincon
 import com.rinconsur.conteo.data.remoto.ClienteRemoto
 import com.rinconsur.conteo.data.remoto.FlujoRemotoRepositorio
@@ -18,13 +19,33 @@ class RinconApp : Application() {
         FlujoRepository(baseDatos.registroDao(), baseDatos.conteoPorticoDao())
     }
 
-    /** Cliente Retrofit contra el backend Spring Boot de reglas de negocio. */
-    val api: ApiRincon by lazy { ClienteRemoto.crear() }
+    /** URL del backend elegida por el operador en Perfil. */
+    val servidor: ServidorPreferido by lazy { ServidorPreferido(this) }
 
-    val reglasRemoto: ReglasRemotoRepositorio by lazy { ReglasRemotoRepositorio(api) }
+    @Volatile
+    private var apiActual: ApiRincon? = null
+
+    /**
+     * Cliente Retrofit contra el backend Spring Boot. Se construye la primera vez
+     * que se usa y se reemplaza cuando el operador cambia la IP del servidor, así
+     * la app pasa del emulador al teléfono sin recompilar.
+     */
+    val api: ApiRincon
+        get() = apiActual ?: synchronized(this) {
+            apiActual ?: ClienteRemoto.crear(servidor.url).also { apiActual = it }
+        }
+
+    /** Cambia la IP del servidor en caliente. Devuelve false si la URL no sirve. */
+    fun cambiarServidor(texto: String): Boolean {
+        if (!servidor.guardar(texto)) return false
+        synchronized(this) { apiActual = ClienteRemoto.crear(servidor.url) }
+        return true
+    }
+
+    val reglasRemoto: ReglasRemotoRepositorio get() = ReglasRemotoRepositorio(api)
 
     /** Envío del flujo capturado al backend. */
-    val flujoRemoto: FlujoRemotoRepositorio by lazy { FlujoRemotoRepositorio(api) }
+    val flujoRemoto: FlujoRemotoRepositorio get() = FlujoRemotoRepositorio(api)
 
     /**
      * Alcance vivo mientras viva el proceso. El envío al servidor no debe
