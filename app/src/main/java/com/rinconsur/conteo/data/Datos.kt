@@ -39,6 +39,10 @@ interface RegistroDao {
 
     @Query("DELETE FROM registros_flujo WHERE id = :id")
     suspend fun eliminar(id: Long)
+
+    /** Borra varias filas en una sola transacción. */
+    @Query("DELETE FROM registros_flujo WHERE id IN (:ids)")
+    suspend fun eliminarTodos(ids: List<Long>)
 }
 
 @Dao
@@ -84,6 +88,10 @@ class FlujoRepository(
 
     /** Borra un registro del teléfono (CRUD del flujo: eliminar). */
     suspend fun eliminarRegistro(registro: RegistroFlujo) = registroDao.eliminar(registro.id)
+
+    /** Borra varios registros del teléfono en una sola operación. */
+    suspend fun eliminarRegistros(registros: List<RegistroFlujo>) =
+        registroDao.eliminarTodos(registros.map { it.id })
 
     suspend fun registro(id: Long): RegistroFlujo? = registroDao.obtener(id)
 

@@ -48,6 +48,34 @@ class FlujoRemotoRepositorio(private val api: ApiRincon) {
         ClienteRemoto.errorDe(error)
     }
 
+    /**
+     * Copia best-effort de un borrado en bloque. Pide la lista del servidor una
+     * sola vez (en vez de una por fila) y elimina las coincidencias, así borrar
+     * muchos registros no multiplica los tiempos de espera de la red.
+     */
+    suspend fun eliminarRegistros(registros: List<RegistroFlujo>): ResultadoRemoto<Int> {
+        if (registros.isEmpty()) return ResultadoRemoto.Ok(0)
+        return try {
+            val remotos = api.listarFlujo()
+            var eliminados = 0
+            for (registro in registros) {
+                val buscado = registro.aRemoto()
+                val id = remotos.firstOrNull { it.copy(id = null) == buscado }?.id ?: continue
+                try {
+                    api.eliminarRegistro(id)
+                    eliminados++
+                } catch (error: Exception) {
+                    if (ClienteRemoto.errorDe(error).codigo == null) {
+                        return ClienteRemoto.errorDe(error)
+                    }
+                }
+            }
+            ResultadoRemoto.Ok(eliminados)
+        } catch (error: Exception) {
+            ClienteRemoto.errorDe(error)
+        }
+    }
+
     private suspend fun buscarIdRemoto(registro: RegistroFlujo): Long? {
         val buscado = registro.aRemoto()
         return api.listarFlujo().firstOrNull { it.copy(id = null) == buscado }?.id

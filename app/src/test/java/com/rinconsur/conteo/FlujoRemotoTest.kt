@@ -48,6 +48,7 @@ class FlujoRemotoTest {
         var error: Throwable? = null
         var rechazar: (RegistroRemoto) -> Boolean = { false }
         var intentos = 0
+        var listados = 0
 
         override suspend fun crearRegistro(registro: RegistroRemoto): RegistroRemoto {
             intentos++
@@ -97,6 +98,7 @@ class FlujoRemotoTest {
 
         override suspend fun listarFlujo(accesoId: Int?, desde: Long?): List<RegistroRemoto> {
             error?.let { throw it }
+            listados++
             return servidor
         }
 
@@ -277,6 +279,26 @@ class FlujoRemotoTest {
 
         assertTrue(resultado is ResultadoRemoto.Ok)
         assertEquals(listOf(5L), api.eliminados)
+    }
+
+    @Test
+    fun `eliminar en bloque pide la lista una vez y borra las coincidencias`() = runBlocking {
+        val api = ApiFlujoFalsa().apply {
+            servidor = listOf(registroRemoto(id = 5), registroRemoto(id = 6, cantidad = 8))
+        }
+
+        val resultado = FlujoRemotoRepositorio(api).eliminarRegistros(
+            listOf(
+                registro(id = 1),
+                registro(id = 2, cantidad = 8),
+                registro(id = 3, cantidad = 99)
+            )
+        )
+
+        assertTrue(resultado is ResultadoRemoto.Ok)
+        assertEquals(2, (resultado as ResultadoRemoto.Ok).datos)
+        assertEquals("la lista del servidor se pide una sola vez", 1, api.listados)
+        assertEquals(listOf(5L, 6L), api.eliminados)
     }
 
     @Test

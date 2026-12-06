@@ -22,7 +22,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +89,7 @@ fun RegistrosScreen(
     // y siempre edita la fila vigente.
     var idEnEdicion by rememberSaveable { mutableStateOf<Long?>(null) }
     var registroAEliminar by remember { mutableStateOf<RegistroFlujo?>(null) }
+    var confirmarEliminarSeleccionados by remember { mutableStateOf(false) }
 
     val registroEnEdicion = idEnEdicion?.let { id ->
         estado.registros.firstOrNull { it.id == id }
@@ -147,9 +150,50 @@ fun RegistrosScreen(
             )
         }
 
+        if (estado.visibles.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = estado.todosVisiblesSeleccionados,
+                    onCheckedChange = { marcado ->
+                        if (marcado) viewModel.seleccionarTodos() else viewModel.limpiarSeleccion()
+                    }
+                )
+                Text(stringResource(R.string.registros_seleccionar_todos))
+                if (estado.seleccionados.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        stringResource(R.string.registros_seleccionados, estado.seleccionados.size),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            if (estado.seleccionados.isNotEmpty()) {
+                Button(
+                    onClick = { confirmarEliminarSeleccionados = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(
+                            R.string.registros_eliminar_seleccionados,
+                            estado.seleccionados.size
+                        )
+                    )
+                }
+            }
+        }
+
         estado.visibles.forEach { registro ->
             TarjetaRegistro(
                 registro = registro,
+                seleccionado = registro.id in estado.seleccionados,
+                onSeleccionar = { viewModel.alternarSeleccion(registro.id) },
                 onEditar = {
                     idEnEdicion = registro.id
                     formularioAbierto = true
@@ -197,6 +241,34 @@ fun RegistrosScreen(
             },
             dismissButton = {
                 TextButton(onClick = { registroAEliminar = null }) {
+                    Text(stringResource(R.string.accion_cancelar))
+                }
+            }
+        )
+    }
+
+    if (confirmarEliminarSeleccionados) {
+        AlertDialog(
+            onDismissRequest = { confirmarEliminarSeleccionados = false },
+            title = { Text(stringResource(R.string.registros_confirmar_eliminar_varios_titulo)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.registros_confirmar_eliminar_varios_texto,
+                        estado.seleccionados.size
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmarEliminarSeleccionados = false
+                        viewModel.eliminarSeleccionados()
+                    }
+                ) { Text(stringResource(R.string.accion_eliminar)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarEliminarSeleccionados = false }) {
                     Text(stringResource(R.string.accion_cancelar))
                 }
             }
@@ -251,6 +323,8 @@ private fun FiltrosRegistros(
 @Composable
 private fun TarjetaRegistro(
     registro: RegistroFlujo,
+    seleccionado: Boolean,
+    onSeleccionar: () -> Unit,
     onEditar: () -> Unit,
     onEliminar: () -> Unit
 ) {
@@ -261,6 +335,7 @@ private fun TarjetaRegistro(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = seleccionado, onCheckedChange = { onSeleccionar() })
                 Icon(
                     imageVector = if (esEntrada) {
                         Icons.AutoMirrored.Filled.Login

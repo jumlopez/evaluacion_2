@@ -153,6 +153,9 @@
     <string name="registros_rapido">Ir a registro rápido</string>
     <string name="registros_resumen">%1$d registros · %2$d personas · %3$d niños acompañantes</string>
     <string name="registros_vacio">No hay registros en este periodo y este acceso. Crea uno con el botón Nuevo registro.</string>
+    <string name="registros_seleccionar_todos">Seleccionar todos</string>
+    <string name="registros_seleccionados">%1$d seleccionados</string>
+    <string name="registros_eliminar_seleccionados">Eliminar seleccionados (%1$d)</string>
     <string name="registros_titulo">%1$s · %2$s</string>
     <string name="registros_grupo">%1$s · %2$s · %3$d personas</string>
     <string name="registros_ninos">%1$d niños acompañantes</string>
@@ -174,9 +177,12 @@
     <string name="registros_error_fecha">Escribe una fecha válida con formato dd/MM/yyyy HH:mm</string>
     <string name="registros_confirmar_eliminar_titulo">¿Eliminar el registro?</string>
     <string name="registros_confirmar_eliminar_texto">Se borrará %1$s del teléfono y del servidor. Esta acción no se puede deshacer.</string>
+    <string name="registros_confirmar_eliminar_varios_titulo">¿Eliminar los registros seleccionados?</string>
+    <string name="registros_confirmar_eliminar_varios_texto">Se borrarán %1$d registros del teléfono y del servidor. Esta acción no se puede deshacer.</string>
     <string name="registros_creado">Registro creado</string>
     <string name="registros_actualizado">Registro modificado</string>
     <string name="registros_eliminado">Registro eliminado</string>
+    <string name="registros_eliminados">%1$d registros eliminados</string>
 
     <!-- Sesión -->
     <string name="login_titulo">Iniciar sesión</string>

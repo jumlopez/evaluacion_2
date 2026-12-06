@@ -25,7 +25,8 @@ data class RegistrosUiState(
     val registros: List<RegistroFlujo> = emptyList(),
     val periodo: Periodo = Periodo.SIETE_DIAS,
     val accesoId: Int? = null,
-    val mensaje: String? = null
+    val mensaje: String? = null,
+    val seleccionados: Set<Long> = emptySet()
 ) {
 
     /** Registros que cumplen el filtro de acceso elegido. */
@@ -35,6 +36,14 @@ data class RegistrosUiState(
     val totalPersonas: Int get() = visibles.sumOf { it.cantidad }
 
     val totalNinos: Int get() = visibles.sumOf { it.ninosAcompanantes }
+
+    /** La casilla "seleccionar todos" solo se marca si no falta ninguno visible. */
+    val todosVisiblesSeleccionados: Boolean
+        get() = visibles.isNotEmpty() && visibles.all { it.id in seleccionados }
+
+    /** Filas marcadas y visibles, para el borrado en bloque. */
+    val registrosSeleccionados: List<RegistroFlujo>
+        get() = visibles.filter { it.id in seleccionados }
 }
 
 /**
@@ -63,15 +72,44 @@ class RegistrosViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _estado.map { it.periodo }.distinctUntilChanged().collectLatest { periodo ->
                 repositorio.observar(periodo).collect { registros ->
-                    _estado.update { it.copy(cargando = false, registros = registros) }
+                    _estado.update { actual ->
+                        val ids = registros.mapTo(HashSet()) { it.id }
+                        actual.copy(
+                            cargando = false,
+                            registros = registros,
+                            seleccionados = actual.seleccionados.intersect(ids)
+                        )
+                    }
                 }
             }
         }
     }
 
-    fun onPeriodo(periodo: Periodo) = _estado.update { it.copy(periodo = periodo, cargando = true) }
+    fun onPeriodo(periodo: Periodo) = _estado.update {
+        it.copy(periodo = periodo, cargando = true, seleccionados = emptySet())
+    }
 
-    fun onAcceso(accesoId: Int?) = _estado.update { it.copy(accesoId = accesoId) }
+    fun onAcceso(accesoId: Int?) = _estado.update {
+        it.copy(accesoId = accesoId, seleccionados = emptySet())
+    }
+
+    /** Marca o desmarca una fila de la lista. */
+    fun alternarSeleccion(id: Long) = _estado.update {
+        it.copy(
+            seleccionados = if (id in it.seleccionados) {
+                it.seleccionados - id
+            } else {
+                it.seleccionados + id
+            }
+        )
+    }
+
+    /** Marca todas las filas visibles con el filtro actual. */
+    fun seleccionarTodos() = _estado.update {
+        it.copy(seleccionados = it.visibles.mapTo(HashSet()) { registro -> registro.id })
+    }
+
+    fun limpiarSeleccion() = _estado.update { it.copy(seleccionados = emptySet()) }
 
     /**
      * Crea el registro cuando [original] es null y lo modifica cuando ya existe.
@@ -99,8 +137,24 @@ class RegistrosViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Borra en bloque las filas marcadas con las casillas. */
+    fun eliminarSeleccionados() {
+        val aEliminar = _estado.value.registrosSeleccionados
+        if (aEliminar.isEmpty()) return
+        viewModelScope.launch {
+            repositorio.eliminarRegistros(aEliminar)
+            _estado.update {
+                it.copy(
+                    seleccionados = emptySet(),
+                    mensaje = texto(R.string.registros_eliminados, aEliminar.size)
+                )
+            }
+            app.alcanceApp.launch { app.flujoRemoto.eliminarRegistros(aEliminar) }
+        }
+    }
+
     fun consumirMensaje() = _estado.update { it.copy(mensaje = null) }
 
-    private fun texto(recurso: Int): String =
-        getApplication<Application>().getString(recurso)
+    private fun texto(recurso: Int, vararg argumentos: Any): String =
+        getApplication<Application>().getString(recurso, *argumentos)
 }
