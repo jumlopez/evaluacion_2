@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rinconsur.conteo.R
+import com.rinconsur.conteo.data.SesionActual
 import com.rinconsur.conteo.data.remoto.ClienteRemoto
 import com.rinconsur.conteo.viewmodel.ModoViewModel
 import com.rinconsur.conteo.viewmodel.PerfilViewModel
@@ -180,7 +181,12 @@ fun ModoScreen(
 
 /** Guía 13: foto de perfil del operador desde galería (GetContent) o cámara (TakePicture). */
 @Composable
-fun PerfilScreen(modifier: Modifier = Modifier, viewModel: PerfilViewModel = viewModel()) {
+fun PerfilScreen(
+    modifier: Modifier = Modifier,
+    viewModel: PerfilViewModel = viewModel(),
+    sesion: SesionActual? = null,
+    onCerrarSesion: () -> Unit = {}
+) {
     val contexto = LocalContext.current
     val imagenUri by viewModel.imagenUri.collectAsStateWithLifecycle()
     var mensaje by remember { mutableStateOf<String?>(null) }
@@ -239,7 +245,51 @@ fun PerfilScreen(modifier: Modifier = Modifier, viewModel: PerfilViewModel = vie
         }
 
         Spacer(Modifier.height(24.dp))
+        sesion?.let {
+            TarjetaSesion(it, onCerrarSesion)
+            Spacer(Modifier.height(16.dp))
+        }
         TarjetaServidor()
+    }
+}
+
+/** Usuario conectado, rol y botón para cerrar la sesión del backend. */
+@Composable
+private fun TarjetaSesion(sesion: SesionActual, onCerrarSesion: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                stringResource(R.string.sesion_titulo),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.height(4.dp))
+            if (sesion.nombre.isNotBlank()) {
+                Text(
+                    stringResource(R.string.sesion_nombre, sesion.nombre),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Text(
+                stringResource(R.string.sesion_usuario, sesion.usuario),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                stringResource(R.string.sesion_rol, sesion.rol),
+                style = MaterialTheme.typography.bodySmall
+            )
+            val modulos = Screen.menuLateral(sesion.esAdmin)
+                .map { stringResource(it.tituloRes) }
+                .joinToString(" · ")
+            Text(
+                stringResource(R.string.sesion_modulos, modulos),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onCerrarSesion, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.sesion_cerrar))
+            }
+        }
     }
 }
 

@@ -34,6 +34,11 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, ex.getMessage(), null);
     }
 
+    @ExceptionHandler(NoAutorizadoException.class)
+    public ResponseEntity<Map<String, Object>> noAutorizado(NoAutorizadoException ex) {
+        return body(HttpStatus.UNAUTHORIZED, ex.getMessage(), null);
+    }
+
     @ExceptionHandler(BusinessRuleException.class)
     public ResponseEntity<Map<String, Object>> businessRule(BusinessRuleException ex) {
         return body(HttpStatus.BAD_REQUEST, ex.getMessage(), null);

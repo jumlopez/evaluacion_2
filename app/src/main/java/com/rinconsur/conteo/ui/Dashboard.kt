@@ -41,10 +41,14 @@ import com.rinconsur.conteo.viewmodel.ModoViewModel
 /**
  * Guías 8 y 9: pantalla principal adaptativa.
  * Compact -> 1 columna | Medium -> 2 columnas | Expanded -> 2 columnas + panel lateral.
+ *
+ * [esAdmin] enciende el atajo a los gráficos cuando el modo análisis está activo:
+ * los módulos de análisis son exclusivos del rol ADMIN.
  */
 @Composable
 fun DashboardScreen(
     modifier: Modifier = Modifier,
+    esAdmin: Boolean = true,
     viewModel: DashboardViewModel = viewModel(),
     modoViewModel: ModoViewModel = viewModel()
 ) {
@@ -57,18 +61,21 @@ fun DashboardScreen(
         return
     }
 
+    val analisisVisible = esAdmin && modoActivo == true
     val resumen = estado.resumen
     val cruce = estado.cruce
     when (obtenerWindowSizeClass().widthSizeClass) {
         WindowWidthSizeClass.Compact -> DashboardCompacto(
-            modifier, resumen, cruce, periodo, viewModel::cambiarPeriodo, modoActivo == true
+            modifier, resumen, cruce, periodo, viewModel::cambiarPeriodo, analisisVisible
         )
 
         WindowWidthSizeClass.Medium -> DashboardMediano(
-            modifier, resumen, cruce, periodo, viewModel::cambiarPeriodo, modoActivo == true
+            modifier, resumen, cruce, periodo, viewModel::cambiarPeriodo, analisisVisible
         )
 
-        else -> DashboardExpandido(modifier, resumen, cruce, periodo, viewModel::cambiarPeriodo)
+        else -> DashboardExpandido(
+            modifier, resumen, cruce, periodo, viewModel::cambiarPeriodo, esAdmin
+        )
     }
 }
 
@@ -189,14 +196,15 @@ private fun DashboardMediano(
     }
 }
 
-/** Expanded: grilla + panel lateral. */
+/** Expanded: grilla + panel lateral. El panel de segmentación es solo para ADMIN. */
 @Composable
 private fun DashboardExpandido(
     modifier: Modifier,
     resumen: ResumenGeneral,
     cruce: CrucePorticos,
     periodo: Periodo,
-    onPeriodo: (Periodo) -> Unit
+    onPeriodo: (Periodo) -> Unit,
+    mostrarSegmentacion: Boolean
 ) {
     Row(modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LazyVerticalGrid(
@@ -212,7 +220,7 @@ private fun DashboardExpandido(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            PanelSegmentacion(resumen)
+            if (mostrarSegmentacion) PanelSegmentacion(resumen)
             PanelCrucePorticos(cruce)
             TarjetaSincronizacion()
         }

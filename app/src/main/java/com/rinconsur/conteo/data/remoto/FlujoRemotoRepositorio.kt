@@ -20,6 +20,39 @@ class FlujoRemotoRepositorio(private val api: ApiRincon) {
     suspend fun enviarRegistros(registros: List<RegistroFlujo>): ResultadoRemoto<Int> =
         enviarUnoPorUno(registros) { api.crearRegistro(it.aRemoto()) }
 
+    /**
+     * Copia best-effort de una edición al servidor. Como el servidor deduplica los
+     * registros por contenido (huella), primero se busca el original por su
+     * contenido; si no aparece (nunca llegó al servidor) se crea.
+     */
+    suspend fun actualizarRegistro(
+        original: RegistroFlujo,
+        nuevo: RegistroFlujo
+    ): ResultadoRemoto<Unit> = try {
+        val id = buscarIdRemoto(original)
+        if (id == null) {
+            api.crearRegistro(nuevo.aRemoto())
+        } else {
+            api.actualizarRegistro(id, nuevo.aRemoto())
+        }
+        ResultadoRemoto.Ok(Unit)
+    } catch (error: Exception) {
+        ClienteRemoto.errorDe(error)
+    }
+
+    /** Copia best-effort de un borrado al servidor; si el registro no estaba, no hace nada. */
+    suspend fun eliminarRegistro(registro: RegistroFlujo): ResultadoRemoto<Unit> = try {
+        buscarIdRemoto(registro)?.let { api.eliminarRegistro(it) }
+        ResultadoRemoto.Ok(Unit)
+    } catch (error: Exception) {
+        ClienteRemoto.errorDe(error)
+    }
+
+    private suspend fun buscarIdRemoto(registro: RegistroFlujo): Long? {
+        val buscado = registro.aRemoto()
+        return api.listarFlujo().firstOrNull { it.copy(id = null) == buscado }?.id
+    }
+
     /** Envía las lecturas de pórtico del día. */
     suspend fun enviarPorticos(conteos: List<ConteoPortico>): ResultadoRemoto<Int> =
         enviarUnoPorUno(conteos) { api.guardarPortico(it.aRemoto()) }

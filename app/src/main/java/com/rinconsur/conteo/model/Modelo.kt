@@ -3,7 +3,11 @@ package com.rinconsur.conteo.model
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.text.ParseException
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /** Movimiento observado en un acceso: la tienda necesita entradas y salidas. */
 enum class Movimiento(val etiqueta: String) { ENTRADA("Entrada"), SALIDA("Salida") }
@@ -112,3 +116,20 @@ fun inicioDelDia(millis: Long): Long = Calendar.getInstance().apply {
     set(Calendar.SECOND, 0)
     set(Calendar.MILLISECOND, 0)
 }.timeInMillis
+
+/** Formato en que el operador ve y edita la fecha de un registro. */
+const val PATRON_FECHA_HORA = "dd/MM/yyyy HH:mm"
+
+/** Fecha y hora de un registro, por ejemplo `05/09/2024 18:32`. */
+fun formatearFechaHora(millis: Long): String =
+    SimpleDateFormat(PATRON_FECHA_HORA, Locale.getDefault()).format(Date(millis))
+
+/** Lectura inversa de [formatearFechaHora]; null si el texto no es una fecha válida. */
+fun parsearFechaHora(texto: String): Long? = try {
+    SimpleDateFormat(PATRON_FECHA_HORA, Locale.getDefault())
+        .apply { isLenient = false }
+        .parse(texto.trim())
+        ?.time
+} catch (error: ParseException) {
+    null
+}

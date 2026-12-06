@@ -11,6 +11,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Update
 import com.rinconsur.conteo.model.ConteoPortico
 import com.rinconsur.conteo.model.Periodo
 import com.rinconsur.conteo.model.RegistroFlujo
@@ -29,6 +30,15 @@ interface RegistroDao {
     /** Todo lo guardado en el teléfono, para la sincronización manual. */
     @Query("SELECT * FROM registros_flujo ORDER BY fechaHora, id")
     suspend fun obtenerTodos(): List<RegistroFlujo>
+
+    @Query("SELECT * FROM registros_flujo WHERE id = :id")
+    suspend fun obtener(id: Long): RegistroFlujo?
+
+    @Update
+    suspend fun actualizar(registro: RegistroFlujo)
+
+    @Query("DELETE FROM registros_flujo WHERE id = :id")
+    suspend fun eliminar(id: Long)
 }
 
 @Dao
@@ -68,6 +78,14 @@ class FlujoRepository(
         conteoPorticoDao.observarDesde(periodo.desdeMillis())
 
     suspend fun guardarTodos(registros: List<RegistroFlujo>) = registroDao.insertarTodos(registros)
+
+    /** Modifica un registro ya guardado (CRUD del flujo: editar). */
+    suspend fun actualizarRegistro(registro: RegistroFlujo) = registroDao.actualizar(registro)
+
+    /** Borra un registro del teléfono (CRUD del flujo: eliminar). */
+    suspend fun eliminarRegistro(registro: RegistroFlujo) = registroDao.eliminar(registro.id)
+
+    suspend fun registro(id: Long): RegistroFlujo? = registroDao.obtener(id)
 
     suspend fun porticosDelDia(dia: Long): List<ConteoPortico> = conteoPorticoDao.obtenerDia(dia)
 

@@ -16,6 +16,35 @@ data class ErrorRemoto(
     val errors: Map<String, String>? = null
 )
 
+/** Credenciales que espera `POST /api/auth/login`. */
+data class LoginRemoto(
+    val usuario: String = "",
+    val clave: String = ""
+)
+
+/** Sesión que devuelve el backend (misma forma que `SesionDto`). */
+data class SesionRemota(
+    val token: String = "",
+    val usuario: String = "",
+    val nombre: String = "",
+    val rol: String = "OPERADOR",
+    val expiraEn: Long = 0
+) {
+    fun aModelo(): com.rinconsur.conteo.data.SesionActual = com.rinconsur.conteo.data.SesionActual(
+        token = token,
+        usuario = usuario,
+        nombre = nombre,
+        rol = rol,
+        expiraEn = expiraEn
+    )
+}
+
+/** Respuesta pública de `GET /api/estado`. */
+data class EstadoRemoto(
+    val estado: String = "",
+    val hora: Long = 0
+)
+
 /** Regla de negocio tal como viaja por HTTP (misma forma que `ReglaNegocioDto`). */
 data class ReglaRemota(
     val id: Long? = null,

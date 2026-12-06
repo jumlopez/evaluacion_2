@@ -2,12 +2,15 @@ package com.rinconsur.conteo
 
 import com.rinconsur.conteo.data.remoto.ApiRincon
 import com.rinconsur.conteo.data.remoto.CruceRemoto
+import com.rinconsur.conteo.data.remoto.EstadoRemoto
 import com.rinconsur.conteo.data.remoto.FlujoRemotoRepositorio
+import com.rinconsur.conteo.data.remoto.LoginRemoto
 import com.rinconsur.conteo.data.remoto.PorticoRemoto
 import com.rinconsur.conteo.data.remoto.RegistroRemoto
 import com.rinconsur.conteo.data.remoto.ReglaRemota
 import com.rinconsur.conteo.data.remoto.ResumenRemoto
 import com.rinconsur.conteo.data.remoto.ResultadoRemoto
+import com.rinconsur.conteo.data.remoto.SesionRemota
 import com.rinconsur.conteo.model.ConteoPortico
 import com.rinconsur.conteo.model.RegistroFlujo
 import kotlinx.coroutines.runBlocking
@@ -37,6 +40,11 @@ class FlujoRemotoTest {
 
         val registrosEnviados = mutableListOf<RegistroRemoto>()
         val porticosEnviados = mutableListOf<PorticoRemoto>()
+        val actualizados = mutableListOf<Pair<Long, RegistroRemoto>>()
+        val eliminados = mutableListOf<Long>()
+
+        /** Lo que ya está en el servidor; `listarFlujo` lo devuelve. */
+        var servidor: List<RegistroRemoto> = emptyList()
         var error: Throwable? = null
         var rechazar: (RegistroRemoto) -> Boolean = { false }
         var intentos = 0
@@ -49,6 +57,22 @@ class FlujoRemotoTest {
             return registro.copy(id = registrosEnviados.size.toLong())
         }
 
+        override suspend fun actualizarRegistro(
+            id: Long,
+            registro: RegistroRemoto
+        ): RegistroRemoto {
+            intentos++
+            error?.let { throw it }
+            actualizados += id to registro
+            return registro.copy(id = id)
+        }
+
+        override suspend fun eliminarRegistro(id: Long) {
+            intentos++
+            error?.let { throw it }
+            eliminados += id
+        }
+
         override suspend fun guardarPortico(portico: PorticoRemoto): PorticoRemoto {
             intentos++
             error?.let { throw it }
@@ -58,18 +82,23 @@ class FlujoRemotoTest {
 
         override suspend fun listarReglas(): List<ReglaRemota> = emptyList()
 
+        override suspend fun iniciarSesion(credenciales: LoginRemoto): SesionRemota =
+            SesionRemota()
+
+        override suspend fun sesionActual(): SesionRemota = SesionRemota()
+
+        override suspend fun cerrarSesion() = Unit
+
+        override suspend fun estado(): EstadoRemoto = EstadoRemoto("ok", 0)
+
         override suspend fun obtenerRegla(id: Long): ReglaRemota = ReglaRemota(id = id)
 
         override suspend fun obtenerReglaPorClave(clave: String): ReglaRemota = ReglaRemota(clave = clave)
 
-        override suspend fun crearRegla(regla: ReglaRemota): ReglaRemota = regla
-
-        override suspend fun actualizarRegla(id: Long, regla: ReglaRemota): ReglaRemota = regla
-
-        override suspend fun eliminarRegla(id: Long) = Unit
-
-        override suspend fun listarFlujo(accesoId: Int?, desde: Long?): List<RegistroRemoto> =
-            emptyList()
+        override suspend fun listarFlujo(accesoId: Int?, desde: Long?): List<RegistroRemoto> {
+            error?.let { throw it }
+            return servidor
+        }
 
         override suspend fun resumen(): List<ResumenRemoto> = emptyList()
 
@@ -90,6 +119,29 @@ class FlujoRemotoTest {
         ninos: Int = 1,
         compro: Boolean? = null
     ) = RegistroFlujo(
+        id = id,
+        accesoId = accesoId,
+        fechaHora = fechaHora,
+        movimiento = movimiento,
+        genero = genero,
+        rangoEtario = rangoEtario,
+        cantidad = cantidad,
+        ninosAcompanantes = ninos,
+        compro = compro
+    )
+
+    /** El mismo registro visto desde el servidor: ya tiene id. */
+    private fun registroRemoto(
+        id: Long = 5,
+        accesoId: Int = 2,
+        fechaHora: Long = 1_700_000_000_000,
+        movimiento: String = "ENTRADA",
+        genero: String = "FEMENINO",
+        rangoEtario: String = "Joven",
+        cantidad: Int = 3,
+        ninos: Int = 1,
+        compro: Boolean? = null
+    ) = RegistroRemoto(
         id = id,
         accesoId = accesoId,
         fechaHora = fechaHora,
@@ -185,6 +237,68 @@ class FlujoRemotoTest {
         assertEquals(0, (repositorio.enviarRegistros(emptyList()) as ResultadoRemoto.Ok).datos)
         assertEquals(0, (repositorio.enviarPorticos(emptyList()) as ResultadoRemoto.Ok).datos)
         assertEquals(0, api.intentos)
+    }
+
+    @Test
+    fun `una edicion busca el original en el servidor y lo actualiza`() = runBlocking {
+        val api = ApiFlujoFalsa().apply { servidor = listOf(registroRemoto(id = 5)) }
+        val original = registro(id = 1)
+        val nuevo = original.copy(cantidad = 9, compro = true)
+
+        val resultado = FlujoRemotoRepositorio(api).actualizarRegistro(original, nuevo)
+
+        assertTrue(resultado is ResultadoRemoto.Ok)
+        val (idRemoto, enviado) = api.actualizados.single()
+        assertEquals("se usa el id del servidor, no el de Room", 5, idRemoto)
+        assertNull("el id local no viaja", enviado.id)
+        assertEquals(9, enviado.cantidad)
+        assertEquals(true, enviado.compro)
+        assertTrue("editar no debe crear otro registro", api.registrosEnviados.isEmpty())
+    }
+
+    @Test
+    fun `una edicion de algo que nunca llego al servidor se envia como alta`() = runBlocking {
+        val api = ApiFlujoFalsa()
+        val original = registro(id = 1)
+
+        val resultado = FlujoRemotoRepositorio(api)
+            .actualizarRegistro(original, original.copy(cantidad = 9))
+
+        assertTrue(resultado is ResultadoRemoto.Ok)
+        assertTrue(api.actualizados.isEmpty())
+        assertEquals(9, api.registrosEnviados.single().cantidad)
+    }
+
+    @Test
+    fun `eliminar borra en el servidor el registro que coincide con el local`() = runBlocking {
+        val api = ApiFlujoFalsa().apply { servidor = listOf(registroRemoto(id = 5)) }
+
+        val resultado = FlujoRemotoRepositorio(api).eliminarRegistro(registro(id = 1))
+
+        assertTrue(resultado is ResultadoRemoto.Ok)
+        assertEquals(listOf(5L), api.eliminados)
+    }
+
+    @Test
+    fun `eliminar algo que no estaba en el servidor no llama al borrado`() = runBlocking {
+        val api = ApiFlujoFalsa()
+
+        val resultado = FlujoRemotoRepositorio(api).eliminarRegistro(registro(id = 1))
+
+        assertTrue(resultado is ResultadoRemoto.Ok)
+        assertTrue(api.eliminados.isEmpty())
+    }
+
+    @Test
+    fun `editar sin conexion devuelve error sin mensaje del servidor`() = runBlocking {
+        val api = ApiFlujoFalsa().apply { error = IOException("sin conexión") }
+        val original = registro(id = 1)
+
+        val resultado = FlujoRemotoRepositorio(api)
+            .actualizarRegistro(original, original.copy(cantidad = 2))
+
+        assertTrue(resultado is ResultadoRemoto.Error)
+        assertNull((resultado as ResultadoRemoto.Error).mensaje)
     }
 }
 

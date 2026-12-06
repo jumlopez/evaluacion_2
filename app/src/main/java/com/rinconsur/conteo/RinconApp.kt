@@ -4,7 +4,9 @@ import android.app.Application
 import com.rinconsur.conteo.data.AppDatabase
 import com.rinconsur.conteo.data.FlujoRepository
 import com.rinconsur.conteo.data.ServidorPreferido
+import com.rinconsur.conteo.data.SesionPreferida
 import com.rinconsur.conteo.data.remoto.ApiRincon
+import com.rinconsur.conteo.data.remoto.AuthRemotoRepositorio
 import com.rinconsur.conteo.data.remoto.ClienteRemoto
 import com.rinconsur.conteo.data.remoto.FlujoRemotoRepositorio
 import com.rinconsur.conteo.data.remoto.ReglasRemotoRepositorio
@@ -22,6 +24,9 @@ class RinconApp : Application() {
     /** URL del backend elegida por el operador en Perfil. */
     val servidor: ServidorPreferido by lazy { ServidorPreferido(this) }
 
+    /** Token de sesión; el interceptor de Retrofit lo lee en cada petición. */
+    val sesion: SesionPreferida by lazy { SesionPreferida(this) }
+
     @Volatile
     private var apiActual: ApiRincon? = null
 
@@ -32,15 +37,21 @@ class RinconApp : Application() {
      */
     val api: ApiRincon
         get() = apiActual ?: synchronized(this) {
-            apiActual ?: ClienteRemoto.crear(servidor.url).also { apiActual = it }
+            apiActual ?: ClienteRemoto.crear(servidor.url) { sesion.token }
+                .also { apiActual = it }
         }
 
     /** Cambia la IP del servidor en caliente. Devuelve false si la URL no sirve. */
     fun cambiarServidor(texto: String): Boolean {
         if (!servidor.guardar(texto)) return false
-        synchronized(this) { apiActual = ClienteRemoto.crear(servidor.url) }
+        synchronized(this) {
+            apiActual = ClienteRemoto.crear(servidor.url) { sesion.token }
+        }
         return true
     }
+
+    /** Login, validación de sesión y logout. */
+    val authRemoto: AuthRemotoRepositorio get() = AuthRemotoRepositorio(api)
 
     val reglasRemoto: ReglasRemotoRepositorio get() = ReglasRemotoRepositorio(api)
 

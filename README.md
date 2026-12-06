@@ -41,10 +41,11 @@ en un backend Spring Boot opcional (ver [`docs/BACKEND_REGLAS.md`](docs/BACKEND_
 | Frontend | Kotlin, Android Studio, Jetpack Compose, Material 3, MVVM |
 | Persistencia | **Room / SQLite** para el flujo (+ DataStore Preferences para el modo de análisis) |
 | Reglas de negocio | **Backend Spring Boot 3 + JPA + SQLite** consumido con **Retrofit** |
-| Pruebas | JUnit 4 (validaciones, resúmenes, cruce con pórticos, reglas, capa Retrofit y sincronización) |
+| Sesión | **Login contra el backend** con token Bearer y roles ADMIN / OPERADOR |
+| Pruebas | JUnit 4 (validaciones, resúmenes, cruce con pórticos, reglas de solo lectura, CRUD de registros en la capa Retrofit, sincronización y módulos por rol) |
 
 > El backend (`backend/`) es **opcional**: si no está encendido, la app sigue capturando el flujo
-> con normalidad y muestra las reglas en modo solo lectura. Ver la sección *Cómo ejecutar*.
+> con normalidad y aplica las reglas locales de respaldo. Ver la sección *Cómo ejecutar*.
 
 ## Modelo de datos
 
@@ -90,6 +91,11 @@ sus registros al actualizar la app.
 
 ## Flujo funcional
 
+0. **Login**: al abrir la app se pide usuario y contraseña contra el backend Spring Boot
+   (`POST /api/auth/login`). El servidor devuelve un token con el rol; la app lo guarda y lo
+   envía como `Authorization: Bearer` en cada llamada. Sin token válido no se entra a la
+   navegación. Usuarios sembrados: `admin` / `admin123` (ADMIN) y `operador` / `operador123`
+   (OPERADOR). El cierre de sesión está en el menú lateral y en Perfil.
 1. **Dashboard**: entradas, salidas, aforo neto y % de conversión general; tarjetas por acceso con
    su piso, filtro por periodo (Hoy / 7 días / Todo) y estado vacío cuando aún no hay registros.
    Incluye el panel **Cruce con pórticos** (pórtico vs. registrado, diferencia y cobertura) y, con el
@@ -112,13 +118,48 @@ sus registros al actualizar la app.
    (compró / no compró / sin dato), los acompañantes niños y las barras de cobertura de pórticos,
    todo filtrable por periodo. La misma información se resume en el dashboard cuando el modo está
    activo.
-5. **Perfil**: foto del operador desde galería o cámara.
-6. **Reglas de negocio**: CRUD contra el backend Spring Boot (Retrofit). Se editan los topes de
-   personas y niños, los accesos habilitados, los catálogos de género y característica etaria y la
-   obligatoriedad de informar la compra en las salidas, sin recompilar la APK.
+5. **Perfil**: foto del operador desde galería o cámara, tarjeta con la sesión activa
+   (usuario y rol) y botón **Cerrar sesión**.
+6. **Registros de flujo (CRUD completo)**: pantalla con la lista de entradas y salidas capturadas,
+   filtros por periodo y acceso, totales del filtro y las acciones **Crear**, **Leer**, **Editar** y
+   **Eliminar** sobre cada registro (`registros_flujo`). El diálogo permite corregir acceso,
+   movimiento, género, característica etaria, cantidad (1–500), niños acompañantes y, solo en las
+   salidas, si la persona compró. Cada cambio se guarda en Room y se copia al backend
+   (`POST` / `PUT` / `DELETE api/flujo`).
 7. **Sincronización**: cada guardado de flujo o de pórticos se copia al backend en segundo plano
    (Room sigue siendo la fuente de verdad). La tarjeta **Sincronizar todo** del dashboard reenvía
    lo acumulado; el servidor deduplica, así que repetirla no duplica filas.
+
+> **Las reglas de negocio no tienen pantalla propia**: las define el negocio y las siembra el
+> backend Spring Boot. La app solo las **consulta** (`GET api/reglas`) para validar los topes de
+> personas y niños, los accesos habilitados y la obligatoriedad de informar la compra en las
+> salidas. Nadie las crea, edita ni elimina desde la aplicación —ni siquiera el rol ADMIN—; si el
+> negocio cambia una regla, se actualiza en el servidor y la app la aplica en la siguiente consulta.
+
+## Módulos por rol
+
+El menú se arma según el rol de la sesión y la navegación está **guardada por rol**: las rutas de
+análisis existen para restaurar el estado, pero el OPERADOR no las ve en el menú y, si llega a
+ellas, la app lo devuelve al Dashboard.
+
+| Módulo | ADMIN | OPERADOR |
+|---|:---:|:---:|
+| Dashboard · *Flujo por acceso* | ✅ | ✅ |
+| Registro rápido | ✅ | ✅ |
+| Registros de flujo (CRUD completo) | ✅ | ✅ |
+| Conteos de pórticos | ✅ | ✅ |
+| Modo análisis | ✅ | — |
+| Gráficos del flujo | ✅ | — |
+| Perfil (sesión y servidor) | ✅ | ✅ |
+
+- El menú lateral muestra el encabezado del rol (*ADMIN · módulo de gestión* / *OPERADOR · módulo de
+  captura*) y el título de la sección (*Módulos de administración* / *Módulos de operación*).
+- La barra inferior es la misma para ambos roles (Dashboard, Registro, Registros, Pórticos, Perfil).
+- Perfil lista los **módulos habilitados** del rol y la tarjeta de sesión permite cambiar de usuario.
+- Si la pantalla guardada en el *back stack* pertenece a un módulo que el nuevo rol no tiene, la app
+  vuelve sola al Dashboard (`Screen.disponible`).
+- El CRUD de registros queda disponible para los dos roles; lo que cambia es el acceso a los
+  módulos de análisis.
 
 ## Qué se tomó de cada guía
 
@@ -143,9 +184,9 @@ app/src/main/java/com/rinconsur/conteo/
 │                        FlujoRemotoRepositorio, DTOs
 ├── model/               RegistroFlujo, ConteoPortico, Resumen, CrucePorticos, RegistroUiState,
 │                        RegistroErrores, GrupoConteo, Catalogos, Periodo, Reglas
-├── viewmodel/           Dashboard, Registro, ConteoPorticos, Modo, Perfil, Reglas, Main
-├── ui/screens/          Dashboard, Registro (+ RegistroPopups e IconosRegistro), Porticos,
-│                        Modo, Analisis, Perfil, Reglas
+├── viewmodel/           Dashboard, Registro, Registros (CRUD), ConteoPorticos, Modo, Perfil, Main
+├── ui/screens/          Dashboard, Registro (+ RegistroPopups e IconosRegistro), Registros (CRUD),
+│                        Porticos, Modo, Analisis, Perfil
 ├── ui/components/       TarjetaAcceso, PanelCrucePorticos, Graficos (barras/donas), ImagenInteligente
 ├── ui/utils/            WindowSizeUtils, Porcentajes
 └── navigation/          Screen, NavigationEvent, AppNavigation
@@ -172,6 +213,9 @@ cd backend
 mvn spring-boot:run      # queda escuchando en http://localhost:8080
 ```
 
+Al arrancar se siembran los usuarios `admin` / `admin123` (ADMIN) y `operador` / `operador123`
+(OPERADOR). El login de la app usa esas credenciales y las reglas quedan protegidas por token.
+
 Desde el emulador la app lo alcanza en `http://10.0.2.2:8080/`. En un teléfono físico la
 dirección se escribe **dentro de la app** (menú lateral → **Perfil** → *Servidor del backend*):
 basta la IPv4 del PC (`ipconfig`) y el botón **Guardar y probar**. No hay que recompilar ni
@@ -180,7 +224,7 @@ Detalle paso a paso en `docs/BACKEND_REGLAS.md`, sección 10.
 
 ```powershell
 cd backend
-mvn test                 # 7 pruebas del servidor
+mvn test                 # 14 pruebas del servidor
 ```
 
 **APK firmada**: crear `keystore.properties` en la raíz (ver `docs/BACKEND_REGLAS.md`, sección 8)

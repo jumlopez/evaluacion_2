@@ -15,12 +15,18 @@
     <string name="pantalla_modo">Modo análisis</string>
     <string name="pantalla_analisis">Gráficos del flujo</string>
     <string name="pantalla_perfil">Perfil del operador</string>
-    <string name="pantalla_reglas">Reglas de negocio</string>
+    <string name="pantalla_registros">Registros de flujo</string>
 
     <string name="pantalla_corta_dashboard">Flujo</string>
     <string name="pantalla_corta_registro">Registro</string>
     <string name="pantalla_corta_porticos">Conteos</string>
     <string name="pantalla_corta_perfil">Perfil</string>
+
+    <!-- Acciones compartidas -->
+    <string name="accion_guardar">Guardar</string>
+    <string name="accion_cancelar">Cancelar</string>
+    <string name="accion_editar">Editar</string>
+    <string name="accion_eliminar">Eliminar</string>
 
     <!-- Etiquetas compartidas -->
     <string name="etiqueta_entradas">Entradas</string>
@@ -138,31 +144,63 @@
     <string name="perfil_sin_foto">Sin foto de perfil</string>
     <string name="perfil_foto">Foto de perfil del operador</string>
 
-    <!-- Reglas de negocio (backend Spring Boot + Retrofit) -->
-    <string name="reglas_descripcion">El servidor Spring Boot aplica estas reglas al validar cada registro. Se leen y se editan aquí por HTTP y quedan guardadas en el SQLite del backend.</string>
-    <string name="reglas_nueva">Nueva regla</string>
-    <string name="reglas_vacio">El servidor no tiene reglas. Crea la primera con el botón Nueva regla.</string>
-    <string name="reglas_sin_conexion">Sin conexión con el servidor: se muestran las reglas locales en modo lectura. Revisa que el backend esté en marcha en el puerto 8080.</string>
-    <string name="reglas_error_servidor_generico">El servidor rechazó la operación. Revisa los datos e inténtalo de nuevo.</string>
-    <string name="reglas_reintentar">Reintentar</string>
-    <string name="reglas_guardada">Regla guardada en el servidor</string>
-    <string name="reglas_eliminada">Regla eliminada del servidor</string>
-    <string name="reglas_editar">Editar</string>
-    <string name="reglas_eliminar">Eliminar</string>
-    <string name="reglas_inactiva">Inactiva</string>
-    <string name="reglas_dialogo_nueva">Nueva regla de negocio</string>
-    <string name="reglas_dialogo_editar">Editar regla de negocio</string>
-    <string name="reglas_campo_clave">Clave</string>
-    <string name="reglas_campo_clave_ayuda">En mayúsculas, por ejemplo MAX_PERSONAS_POR_REGISTRO</string>
-    <string name="reglas_campo_valor">Valor</string>
-    <string name="reglas_campo_descripcion">Descripción</string>
-    <string name="reglas_campo_tipo">Tipo de valor</string>
-    <string name="reglas_campo_activa">Activa</string>
-    <string name="reglas_guardar">Guardar</string>
-    <string name="reglas_cancelar">Cancelar</string>
-    <string name="reglas_confirmar_eliminar_titulo">¿Eliminar la regla?</string>
-    <string name="reglas_confirmar_eliminar_texto">Se borrará %1$s del servidor. Esta acción no se puede deshacer.</string>
-    <string name="reglas_pie">Los cambios se aplican en el siguiente registro que envíe la app. La app guarda el flujo en su propio SQLite; el backend valida y centraliza las reglas.</string>
+    <!-- Registros de flujo (CRUD completo: crear, leer, modificar y eliminar) -->
+    <string name="registros_descripcion">Crea, consulta, modifica y elimina los registros de entrada y salida. Cada cambio se guarda en el teléfono y se copia al servidor.</string>
+    <string name="registros_filtro_periodo">Periodo</string>
+    <string name="registros_filtro_acceso">Acceso</string>
+    <string name="registros_todos">Todos</string>
+    <string name="registros_nuevo">Nuevo registro</string>
+    <string name="registros_rapido">Ir a registro rápido</string>
+    <string name="registros_resumen">%1$d registros · %2$d personas · %3$d niños acompañantes</string>
+    <string name="registros_vacio">No hay registros en este periodo y este acceso. Crea uno con el botón Nuevo registro.</string>
+    <string name="registros_titulo">%1$s · %2$s</string>
+    <string name="registros_grupo">%1$s · %2$s · %3$d personas</string>
+    <string name="registros_ninos">%1$d niños acompañantes</string>
+    <string name="registros_pie">Los registros son la fuente de verdad del flujo: la app los guarda en su SQLite y los copia al backend cuando hay conexión.</string>
+    <string name="registros_dialogo_nuevo">Nuevo registro de flujo</string>
+    <string name="registros_dialogo_editar">Editar registro de flujo</string>
+    <string name="registros_campo_acceso">Acceso</string>
+    <string name="registros_campo_movimiento">Movimiento</string>
+    <string name="registros_campo_genero">Género</string>
+    <string name="registros_campo_rango">Característica etaria</string>
+    <string name="registros_campo_cantidad">Personas</string>
+    <string name="registros_campo_cantidad_ayuda">Personas adultas de este grupo</string>
+    <string name="registros_campo_ninos">Niños acompañantes</string>
+    <string name="registros_campo_compro">¿Compró?</string>
+    <string name="registros_campo_fecha">Fecha y hora</string>
+    <string name="registros_campo_fecha_ayuda">Formato dd/MM/yyyy HH:mm</string>
+    <string name="registros_error_cantidad">Entre 1 y %1$d personas</string>
+    <string name="registros_error_ninos">Entre 0 y %1$d niños</string>
+    <string name="registros_error_fecha">Escribe una fecha válida con formato dd/MM/yyyy HH:mm</string>
+    <string name="registros_confirmar_eliminar_titulo">¿Eliminar el registro?</string>
+    <string name="registros_confirmar_eliminar_texto">Se borrará %1$s del teléfono y del servidor. Esta acción no se puede deshacer.</string>
+    <string name="registros_creado">Registro creado</string>
+    <string name="registros_actualizado">Registro modificado</string>
+    <string name="registros_eliminado">Registro eliminado</string>
+
+    <!-- Sesión -->
+    <string name="login_titulo">Iniciar sesión</string>
+    <string name="login_descripcion">Ingresa con tu usuario del backend para registrar el flujo del parque.</string>
+    <string name="login_usuario">Usuario</string>
+    <string name="login_clave">Contraseña</string>
+    <string name="login_entrar">Entrar</string>
+    <string name="login_entrando">Validando…</string>
+    <string name="login_faltan_datos">Escribe el usuario y la contraseña.</string>
+    <string name="login_url_invalida">La dirección del servidor no es válida.</string>
+    <string name="login_credenciales">Usuario o contraseña incorrectos.</string>
+    <string name="login_sin_conexion">No se pudo conectar con el backend. Revisa la IP y que Spring Boot esté en marcha.</string>
+    <string name="login_ayuda_usuarios">Usuarios de prueba: admin / admin123 (ADMIN) y operador / operador123 (OPERADOR).</string>
+    <string name="sesion_titulo">Sesión activa</string>
+    <string name="sesion_usuario">Usuario: %1$s</string>
+    <string name="sesion_nombre">Nombre: %1$s</string>
+    <string name="sesion_rol">Rol: %1$s</string>
+    <string name="sesion_modulos">Módulos habilitados: %1$s</string>
+    <string name="sesion_cerrar">Cerrar sesión</string>
+    <string name="sesion_cerrada">Sesión cerrada</string>
+    <string name="nav_sesion_admin">ADMIN · módulo de gestión</string>
+    <string name="nav_sesion_operador">OPERADOR · módulo de captura</string>
+    <string name="nav_modulo_admin">Módulos de administración</string>
+    <string name="nav_modulo_operador">Módulos de operación</string>
 
     <!-- Sincronización con el backend -->
     <string name="sync_titulo">Servidor</string>

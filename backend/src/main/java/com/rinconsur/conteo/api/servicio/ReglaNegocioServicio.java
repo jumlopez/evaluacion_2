@@ -3,7 +3,6 @@ package com.rinconsur.conteo.api.servicio;
 import com.rinconsur.conteo.api.dominio.ReglaNegocio;
 import com.rinconsur.conteo.api.dominio.TipoRegla;
 import com.rinconsur.conteo.api.dto.ReglaNegocioDto;
-import com.rinconsur.conteo.api.exception.ConflictException;
 import com.rinconsur.conteo.api.exception.ResourceNotFoundException;
 import com.rinconsur.conteo.api.repositorio.ReglaNegocioRepositorio;
 import jakarta.annotation.PostConstruct;
@@ -14,10 +13,10 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * CRUD de las reglas de negocio y lectura tipada de sus valores.
+ * Catálogo de solo lectura de las reglas de negocio y lectura tipada de sus valores.
  *
- * <p>Los valores por defecto viven aquí, no en el controlador, para que si una regla
- * se desactiva o se borra el sistema siga funcionando con un criterio razonable.</p>
+ * <p>Las reglas son fijas: se siembran al arrancar y ningún usuario ni app las
+ * modifica. El CRUD completo está reservado a los registros de flujo.</p>
  */
 @Service
 public class ReglaNegocioServicio {
@@ -65,7 +64,7 @@ public class ReglaNegocioServicio {
         }
     }
 
-    // ------------------------------------------------------------------ CRUD
+    // ------------------------------------------------------------ consulta
 
     @Transactional(readOnly = true)
     public List<ReglaNegocioDto> listar() {
@@ -83,45 +82,6 @@ public class ReglaNegocioServicio {
                 .map(ReglaNegocioServicio::aDto)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No existe la regla con clave " + clave));
-    }
-
-    @Transactional
-    public ReglaNegocioDto crear(ReglaNegocioDto dto) {
-        String clave = dto.clave().trim();
-        if (repositorio.existsByClave(clave)) {
-            throw new ConflictException("Ya existe una regla con la clave " + clave);
-        }
-        ReglaNegocio regla = new ReglaNegocio(
-                clave,
-                dto.valor().trim(),
-                dto.tipo() == null ? TipoRegla.TEXTO : dto.tipo(),
-                dto.descripcion()
-        );
-        regla.setActiva(dto.activa() == null || dto.activa());
-        return aDto(repositorio.save(regla));
-    }
-
-    @Transactional
-    public ReglaNegocioDto actualizar(long id, ReglaNegocioDto dto) {
-        ReglaNegocio regla = buscar(id);
-        String clave = dto.clave().trim();
-        if (repositorio.existsByClaveAndIdNot(clave, id)) {
-            throw new ConflictException("Ya existe otra regla con la clave " + clave);
-        }
-        regla.setClave(clave);
-        regla.setValor(dto.valor().trim());
-        regla.setTipo(dto.tipo() == null ? regla.getTipo() : dto.tipo());
-        regla.setDescripcion(dto.descripcion());
-        if (dto.activa() != null) {
-            regla.setActiva(dto.activa());
-        }
-        regla.setActualizadoEn(System.currentTimeMillis());
-        return aDto(repositorio.save(regla));
-    }
-
-    @Transactional
-    public void eliminar(long id) {
-        repositorio.delete(buscar(id));
     }
 
     private ReglaNegocio buscar(long id) {

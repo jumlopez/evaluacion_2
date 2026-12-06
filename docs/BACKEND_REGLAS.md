@@ -1,7 +1,12 @@
 # Reglas de negocio: backend Spring Boot + Retrofit
 
 Documento de apoyo para entender cómo se conecta la app Android con el backend que
-administra las **reglas de negocio** del sistema de conteo.
+publica las **reglas de negocio** del sistema de conteo.
+
+> **Las reglas son un catálogo fijo**: las define el negocio y las siembra el
+> servidor. La app solo las **consulta** (`GET`); el CRUD completo (crear, leer,
+> editar, eliminar) vive en los **registros de entrada y salida** (`/api/flujo`).
+> Nadie crea, edita ni elimina reglas desde la aplicación, ni siquiera con rol ADMIN.
 
 ---
 
@@ -25,8 +30,10 @@ Ahora esas reglas viven en un servidor y la app las consume por HTTP:
 
 - **Room/SQLite en el teléfono**: sigue guardando los registros de flujo y los
   conteos de pórticos. Funciona sin internet.
-- **SQLite en el servidor**: guarda solo las reglas de negocio. Es el único lugar
-  donde se editan.
+- **SQLite en el servidor**: guarda solo las reglas de negocio, que son de **solo
+  lectura** para la app. Cambiar una regla es una decisión del negocio: se ajusta en
+  el servidor (siembra o base de datos) y la app la aplica en la siguiente consulta,
+  sin recompilar la APK.
 
 ---
 
@@ -43,19 +50,26 @@ backend/
     │   │   │   ├── ReglaNegocio.java
     │   │   │   ├── RegistroFlujo.java
     │   │   │   ├── ConteoPortico.java
+    │   │   │   ├── Usuario.java              usuario y rol (ADMIN / OPERADOR)
+    │   │   │   ├── Sesion.java               token con expiración
+    │   │   │   ├── RolUsuario.java
     │   │   │   └── TipoRegla.java
+    │   │   ├── seguridad/HashClave.java      PBKDF2 para las contraseñas
+    │   │   ├── config/                       AuthInterceptor + WebConfig
     │   │   ├── repositorio/                  interfaces Spring Data JPA
     │   │   ├── dto/                          lo que viaja por JSON
     │   │   ├── exception/                    excepciones propias y manejador global
     │   │   │   ├── ResourceNotFoundException.java   404
     │   │   │   ├── ConflictException.java           409
     │   │   │   ├── BusinessRuleException.java       400
+    │   │   │   ├── NoAutorizadoException.java       401
     │   │   │   └── GlobalExceptionHandler.java      JSON uniforme de error
     │   │   ├── servicio/                     lógica y validaciones
     │   │   └── web/                          controladores REST
     │   └── resources/application.properties
     └── test/
         ├── java/com/rinconsur/conteo/api/
+        │   ├── AuthControllerTest.java           7 pruebas (login y roles)
         │   ├── FlujoServicioTest.java            4 pruebas
         │   └── ReglaNegocioControllerTest.java   3 pruebas
         └── resources/application.properties      SQLite en memoria
@@ -78,15 +92,57 @@ mvn spring-boot:run
 
 Debe aparecer `Tomcat started on port 8080`. Se crea el archivo `backend/datos/conteo.db`
 y, en el primer arranque, `ReglaNegocioServicio.sembrar()` inserta las seis reglas
-por defecto.
+por defecto. `AuthServicio.sembrar()` crea dos usuarios:
+
+| Usuario | Contraseña | Rol | Permisos |
+|---------|------------|-----|----------|
+| `admin` | `admin123` | ADMIN | Leer reglas y métricas; CRUD de registros de flujo; módulos de análisis |
+| `operador` | `operador123` | OPERADOR | Leer reglas; CRUD de registros de flujo |
+
+Ninguno de los dos roles modifica las reglas: son un catálogo fijo del negocio.
+
+### Módulos de la app por rol
+
+El backend solo distingue el rol en el `SesionDto`; **la separación de vistas ocurre en la
+app**, que arma el menú y registra las rutas del `NavHost` según `sesion.esAdmin`:
+
+| Módulo (`Screen`) | ADMIN | OPERADOR |
+|---|:---:|:---:|
+| Dashboard · *Flujo por acceso* | ✅ | ✅ |
+| Registro rápido | ✅ | ✅ |
+| Registros de flujo (CRUD completo) | ✅ | ✅ |
+| Conteos de pórticos | ✅ | ✅ |
+| Modo análisis (`Screen.Modo`, `soloAdmin`) | ✅ | — |
+| Gráficos del flujo (`Screen.Analisis`, `soloAdmin`) | ✅ | — |
+| Perfil (sesión y servidor) | ✅ | ✅ |
+
+`Screen.menuLateral(esAdmin)` y `Screen.barraInferior(esAdmin)` filtran con
+`Screen.disponible()`. `AppNavigation` deja las rutas declaradas (para restaurar el *back stack*),
+pero el OPERADOR no las ve en el menú y un `LaunchedEffect` lo devuelve al Dashboard si el *back
+stack* guardado apunta a un módulo que su rol no tiene. El dashboard también oculta el panel de
+segmentación y el atajo a gráficos cuando el rol no es ADMIN.
+
+Las credenciales y la duración de la sesión (12 h) se cambian en
+`backend/src/main/resources/application.properties`
+(`app.auth.admin.usuario`, `app.auth.admin.clave`, `app.auth.operador.*`,
+`app.auth.sesion.horas`). Las contraseñas se guardan con **PBKDF2WithHmacSHA256**
+(120 000 iteraciones y sal aleatoria), nunca en texto plano.
 
 Comprobar que responde:
 
 ```powershell
-curl http://localhost:8080/api/reglas
+curl http://localhost:8080/api/estado
+curl -X POST http://localhost:8080/api/auth/login -H "Content-Type: application/json" -d '{\"usuario\":\"admin\",\"clave\":\"admin123\"}'
 ```
 
-Ejecutar las pruebas del servidor (7 en total):
+El login devuelve `{token, usuario, nombre, rol, expiraEn}`. Ese token se envía como
+`Authorization: Bearer <token>` en el resto de las llamadas:
+
+```powershell
+curl http://localhost:8080/api/reglas -H "Authorization: Bearer <token>"
+```
+
+Ejecutar las pruebas del servidor (14 en total):
 
 ```powershell
 cd backend
@@ -97,16 +153,32 @@ mvn test
 
 ## 4. Endpoints
 
-### Reglas de negocio (CRUD completo)
+### Sesión (login)
+
+| Método | Ruta | Qué hace | Respuesta |
+|--------|------|----------|-----------|
+| POST | `/api/auth/login` | Valida usuario y contraseña | 200 + `SesionDto` / 401 |
+| GET | `/api/auth/sesion` | Valida el token actual | 200 + `SesionDto` / 401 |
+| POST | `/api/auth/logout` | Invalida el token | 204 / 401 |
+| GET | `/api/estado` | Comprobación pública del backend | 200 + `{estado, hora}` |
+
+`AuthInterceptor` protege todo `/api/**` salvo `/api/auth/login` y `/api/estado`:
+sin cabecera o con un token vencido responde **401**. No hay reglas de escritura por
+rol: el catálogo de reglas es de solo lectura para ADMIN y OPERADOR.
+La app guarda el token en SharedPreferences y lo adjunta en cada petición con un
+interceptor de OkHttp.
+
+### Reglas de negocio (catálogo de solo lectura)
+
+> Requieren un token válido; las usan ambos roles para validar la captura y nadie
+> las modifica desde la app. **La app no tiene pantalla de reglas**: solo las lee.
 
 | Método | Ruta | Qué hace | Respuesta |
 |--------|------|----------|-----------|
 | GET | `/api/reglas` | Lista todas | 200 + `ReglaNegocioDto[]` |
 | GET | `/api/reglas/{id}` | Una por id | 200 / 404 |
 | GET | `/api/reglas/clave/{clave}` | Una por clave | 200 / 404 |
-| POST | `/api/reglas` | Crea | 201 + `Location` |
-| PUT | `/api/reglas/{id}` | Actualiza | 200 / 404 |
-| DELETE | `/api/reglas/{id}` | Elimina | 204 / 404 |
+| POST / PUT / DELETE | `/api/reglas…` | No existe: la app no las modifica | **405** |
 
 Cuerpo de una regla:
 
@@ -120,16 +192,24 @@ Cuerpo de una regla:
 }
 ```
 
-### Flujo y pórticos
+### Flujo y pórticos (aquí vive el CRUD completo)
 
 | Método | Ruta | Qué hace |
 |--------|------|----------|
-| GET | `/api/flujo?acceso=1&desde=0` | Registros capturados |
+| GET | `/api/flujo?acceso=1&desde=0` | Registros capturados (leer) |
+| GET | `/api/flujo/{id}` | Un registro por id (leer) |
 | POST | `/api/flujo` | Crea un registro validando las reglas |
+| PUT | `/api/flujo/{id}` | Edita un registro (misma validación que el alta) |
+| DELETE | `/api/flujo/{id}` | Elimina un registro |
 | GET | `/api/flujo/resumen` | Totales por acceso (aforo nunca negativo) |
 | GET | `/api/flujo/cruce` | Cruce pórtico vs. registrado |
 | GET | `/api/porticos?acceso=1&dia=...` | Conteos de pórtico |
 | POST | `/api/porticos` | Guarda el conteo de un acceso/día |
+
+El **CRUD completo de entradas y salidas** está en `/api/flujo`: crear (`POST`),
+leer (`GET`), modificar (`PUT`) y eliminar (`DELETE`). La app expone las cuatro
+acciones en la pantalla **Registros**, sobre la tabla local `registros_flujo`; el
+servidor recibe la copia best-effort de cada cambio.
 
 `POST /api/flujo` y `POST /api/porticos` son **idempotentes**, que es lo que permite
 repetir la sincronización sin miedo:
@@ -160,6 +240,7 @@ cuerpo uniforme, así Retrofit nunca recibe una página de error HTML:
 | `ResourceNotFoundException` | **404** | id o clave que no existe |
 | `ConflictException` | **409** | clave duplicada al crear o renombrar |
 | `BusinessRuleException` | **400** | regla de negocio violada (acceso no habilitado, tope excedido…) |
+| `NoAutorizadoException` | **401** | login con credenciales incorrectas |
 | `DataIntegrityViolationException` | **409** | la base rechaza el borrado o la escritura |
 | `MethodArgumentNotValidException` | **400** | `@Valid` falló; trae el mapa `errors` por campo |
 
@@ -186,13 +267,10 @@ catálogo, `compro` obligatorio en `SALIDA` y prohibido en `ENTRADA`.
 
 ### Cambiar una regla
 
-```powershell
-curl -X PUT http://localhost:8080/api/reglas/1 `
-  -H "Content-Type: application/json" `
-  -d '{\"clave\":\"MAX_PERSONAS_POR_REGISTRO\",\"valor\":\"300\",\"tipo\":\"ENTERO\",\"activa\":true}'
-```
-
-El cambio aplica de inmediato: no hay que recompilar la APK.
+Las reglas **no se editan desde la app**: son un catálogo fijo del negocio. Si la
+tienda cambia un parámetro, se ajusta la siembra en `ReglaNegocioServicio.sembrar()`
+(o el valor en `datos/conteo.db`) y se reinicia el backend. La app lo aplica en la
+siguiente consulta, sin recompilar la APK y sin botones de edición en pantalla.
 
 ---
 
@@ -203,22 +281,24 @@ El cambio aplica de inmediato: no hay que recompilar la APK.
 | `data/remoto/ApiRincon.kt` | Interfaz con las anotaciones `@GET`, `@POST`, `@PUT`, `@DELETE` |
 | `data/remoto/ModeloRemoto.kt` | DTOs (`ReglaRemota`, `RegistroRemoto`, …) y `aModelo()` |
 | `data/remoto/ClienteRemoto.kt` | Crea el `Retrofit` y traduce excepciones a `ResultadoRemoto` |
-| `data/remoto/ReglasRemotoRepositorio.kt` | Envuelve cada llamada en `ResultadoRemoto` |
-| `data/remoto/FlujoRemotoRepositorio.kt` | Sube registros de flujo y conteos de pórtico |
-| `viewmodel/ReglasViewModel.kt` | Estado de la pantalla (`StateFlow`) y acciones |
+| `data/remoto/ReglasRemotoRepositorio.kt` | Consulta el catálogo de reglas (solo `GET`) |
+| `data/remoto/FlujoRemotoRepositorio.kt` | Sube, edita y elimina registros de flujo; sube pórticos |
+| `viewmodel/RegistrosViewModel.kt` | Estado y acciones del CRUD de registros |
 | `viewmodel/SincronizacionViewModel.kt` | Estado del botón "Sincronizar todo" |
-| `ui/Reglas.kt` | Pantalla de CRUD con `ReglasScreen`, `DialogoRegla`, `AvisoServidor` |
+| `ui/Registros.kt` | `RegistrosScreen`: lista, diálogo de alta/edición y borrado |
 | `ui/Sincronizacion.kt` | `TarjetaSincronizacion` que se muestra en el dashboard |
 | `model/Reglas.kt` | `ReglaNegocio`, `ClavesRegla`, `ReglasPorDefecto` |
+
+La app **no tiene pantalla de reglas**: el catálogo se lee del backend solo para validar
+la captura y para la prueba de conexión de *Perfil*.
 
 Flujo de una lectura:
 
 ```
-ReglasScreen
-   └─ ReglasViewModel.cargar()
-        └─ ReglasRemotoRepositorio.listar()
-             └─ ApiRincon.listarReglas()          (Retrofit, suspend)
-                  └─ ResultadoRemoto.Ok(lista)   o   ResultadoRemoto.Error(...)
+RegistroViewModel (validación)  /  ServidorViewModel (Guardar y probar)
+   └─ ReglasRemotoRepositorio.listar()   ·   obtenerPorClave(clave)
+        └─ ApiRincon.listarReglas()          (Retrofit, suspend)
+             └─ ResultadoRemoto.Ok(lista)   o   ResultadoRemoto.Error(...)
 ```
 
 Ninguna llamada lanza excepciones hacia la UI: todo llega como
@@ -250,9 +330,9 @@ a Internet habría que servir HTTPS y quitar esa excepción.
 
 ### Funcionamiento sin servidor
 
-Si el backend está apagado, `ReglasViewModel` cae en `ReglasPorDefecto` y muestra la
-lista en modo **solo lectura** con el aviso `AvisoServidor`. La app sigue capturando
-flujo normalmente porque eso se guarda en Room, no en el servidor.
+Si el backend está apagado, la validación usa `ReglasPorDefecto` como respaldo local
+y la captura sigue funcionando igual, porque el flujo se guarda en Room, no en el
+servidor. La tarjeta *Servidor del backend* de *Perfil* avisa que no hubo conexión.
 
 ### Sincronización del flujo capturado
 
@@ -265,11 +345,20 @@ RegistroScreen
         ├─ FlujoRepository.guardarTodos()          (Room, siempre)
         └─ RinconApp.alcanceApp → FlujoRemotoRepositorio.enviarRegistros()
                                     └─ ApiRincon.crearRegistro()   (Retrofit, best-effort)
+
+RegistrosScreen (CRUD)
+   └─ RegistrosViewModel.guardar() / eliminar()
+        ├─ FlujoRepository.actualizarRegistro() / eliminarRegistro()   (Room, siempre)
+        └─ FlujoRemotoRepositorio.actualizarRegistro() / eliminarRegistro()
+             ├─ ApiRincon.listarFlujo()          busca el id del servidor por contenido
+             └─ ApiRincon.actualizarRegistro() / crearRegistro() / eliminarRegistro()
 ```
 
 | Cuándo se envía | Qué se envía |
 |-----------------|--------------|
 | Al pulsar **Guardar** en Registro rápido | Los registros de ese guardado |
+| Al pulsar **Guardar** en el diálogo de Registros | El alta (`POST`) o la edición (`PUT`) |
+| Al confirmar **Eliminar** en Registros | El borrado (`DELETE`) |
 | Al pulsar **Guardar conteos de hoy** en Pórticos | Las lecturas de ese día |
 | Al pulsar **Sincronizar todo** en el dashboard | Todo lo que hay guardado en Room |
 
@@ -292,7 +381,26 @@ Detalles de implementación:
 
 Las tres primeras clases son las que cubren la integración con el servidor; el resto
 (`CrucePorticosTest`, `PorcentajesTest`, `ResumenTest`, `ValidacionesTest`) ya
-existían para la lógica local. En total la suite tiene **55 pruebas**.
+existían para la lógica local. En total la suite tiene **69 pruebas**.
+
+### `NavegacionRolTest` — 5 pruebas (módulos por rol)
+
+No usa Compose ni Android: solo las listas de `Screen`.
+
+1. El ADMIN ve los seis módulos del menú, incluido *Modo análisis*.
+2. El OPERADOR ve los cinco compartidos y no ve *Modo* ni *Gráficos*.
+3. Los módulos compartidos están disponibles para ambos roles.
+4. La barra inferior es igual para los dos y nunca incluye módulos `soloAdmin`.
+5. Solo *Modo* y *Gráficos* están marcados como exclusivos del ADMIN.
+
+### `AuthRemotoTest` — 4 pruebas (login)
+
+Con una `ApiAuthFalsa`, sin backend encendido:
+
+1. El login devuelve el token con su rol y recorta el usuario.
+2. Credenciales incorrectas conservan el mensaje del servidor y el código 401.
+3. `cerrarSesion()` llama al logout del backend.
+4. Una sesión expirada no sirve y `esAdmin` compara el rol sin mayúsculas.
 
 ### `ReglasNegocioTest` — 5 pruebas (modelo)
 
@@ -304,18 +412,18 @@ No usa red ni base de datos. Verifica:
 4. `ReglasPorDefecto` cubre las seis claves con los valores esperados.
 5. El `tipo` declarado de cada regla coincide con su valor.
 
-### `ReglasRemotoTest` — 5 pruebas (capa Retrofit)
+### `ReglasRemotoTest` — 5 pruebas (capa Retrofit, solo lectura)
 
 Usa una implementación falsa de `ApiRincon` (`ApiFalsa`), así que **no necesita el
 backend encendido**:
 
 1. Una respuesta correcta se traduce al modelo (`ReglaRemota` → `ReglaNegocio`).
-2. `guardar()` hace `POST` cuando la regla no tiene id y `PUT` cuando ya existe.
+2. `obtenerPorClave()` resuelve la regla con una sola llamada `GET`.
 3. Un error 400 conserva el `mensaje` del servidor y el `codigo` HTTP.
 4. Un fallo de red (`IOException`) llega como `Error` sin mensaje del servidor.
 5. `ClienteRemoto.leerMensaje()` ignora cuerpos vacíos o que no son JSON.
 
-### `FlujoRemotoTest` — 5 pruebas (subida del flujo capturado)
+### `FlujoRemotoTest` — 10 pruebas (CRUD del flujo capturado)
 
 También con una `ApiFlujoFalsa`, sin backend encendido:
 
@@ -324,6 +432,11 @@ También con una `ApiFlujoFalsa`, sin backend encendido:
 3. Un registro rechazado por el servidor no impide que se envíen los siguientes.
 4. Si falla la conexión, se corta después del primer intento (no espera un timeout por registro).
 5. Una lista vacía no hace ninguna llamada.
+6. Editar busca el original en el servidor y lo actualiza con **su** id (`PUT`), sin crear otro.
+7. Si el original nunca llegó al servidor, la edición se envía como alta (`POST`).
+8. Eliminar borra en el servidor el registro que coincide con el local (`DELETE`).
+9. Eliminar algo que no estaba en el servidor no llama al borrado.
+10. Editar sin conexión devuelve `Error` sin mensaje del servidor.
 
 ### `ServidorUrlTest` — 6 pruebas (dirección del servidor)
 
@@ -417,27 +530,45 @@ Debe mostrar el certificado con `CN=...` y `Signer #1 certificate DN`.
 ## 9. Checklist de la demo
 
 1. `cd backend; mvn spring-boot:run` → esperar `Tomcat started on port 8080`.
-2. Abrir la app en el emulador → menú lateral → **Reglas de negocio**.
-3. La lista debe mostrar las seis reglas (viene del servidor, no del código).
-4. Editar `MAX_PERSONAS_POR_REGISTRO` a `300` → guardar → reabrir la pantalla y
-   confirmar el valor nuevo.
-5. Apagar el backend → volver a la pantalla: aparece el aviso y la lista en modo
-   solo lectura.
-6. Encender el backend → la edición se habilita otra vez.
-7. En **Registro rápido**, guardar una captura de entrada (2 personas, 1 niño).
-8. En la consola de PowerShell:
+2. Abrir la app en el emulador → **iniciar sesión** con `admin` / `admin123`. El menú
+   lateral muestra *Módulos de administración* con Dashboard, Registro rápido, Registros,
+   Pórticos, **Modo análisis** y Perfil; Perfil lista esos mismos módulos.
+3. En PowerShell, intentar modificar una regla responde **405** (la ruta no existe):
+   las reglas se leen del servidor, pero nadie las escribe desde la app:
 
    ```powershell
-   curl http://localhost:8080/api/flujo
+   curl -X POST http://localhost:8080/api/reglas -H "Content-Type: application/json" -d "{}"
+   ```
+
+4. Cerrar sesión y entrar con `operador` / `operador123` → el menú cambia a
+   *Módulos de operación*: desaparecen **Modo análisis** y **Gráficos**, y tampoco hay
+   acciones de escritura sobre las reglas.
+5. Menú lateral → **Registros**: aparecen las entradas y salidas capturadas con sus
+   filtros de periodo y acceso.
+6. **Crear**: pulsar *Nuevo registro*, elegir acceso, movimiento, género,
+   característica y cantidad → *Guardar* → la fila aparece en la lista.
+7. **Editar**: en esa fila pulsar *Editar*, cambiar la cantidad → *Guardar* → la
+   lista y el resumen del filtro muestran el valor nuevo.
+8. **Eliminar**: pulsar *Eliminar*, confirmar → la fila desaparece y el resumen baja.
+9. Apagar el backend → *Perfil* → **Guardar y probar** avisa que no hubo conexión,
+   pero el CRUD de **Registros** y **Registro rápido** siguen funcionando porque
+   viven en Room.
+10. Encender el backend → *Guardar y probar* vuelve a responder
+    `Conectado. El servidor devolvió 6 reglas.`
+11. En **Registro rápido**, guardar una captura de entrada (2 personas, 1 niño).
+12. En la consola de PowerShell:
+
+   ```powershell
+   curl http://localhost:8080/api/flujo -H "Authorization: Bearer <token>"
    ```
 
    El registro debe aparecer **sin haber pulsado nada más**: la app lo subió sola.
-9. Pulsar **Sincronizar todo** en el dashboard → el mensaje debe decir
+13. Pulsar **Sincronizar todo** en el dashboard → el mensaje debe decir
    `Flujo: N de N registros · Pórticos: X de Y conteos`.
-10. Volver a pulsar **Sincronizar todo** → el conteo del servidor **no cambia**
+14. Volver a pulsar **Sincronizar todo** → el conteo del servidor **no cambia**
     (`curl http://localhost:8080/api/flujo/resumen` da el mismo total). Esa es la
     prueba de que la sincronización es idempotente.
-11. `curl http://localhost:8080/api/flujo/cruce` → comparar `porticoPersonas` con
+15. `curl http://localhost:8080/api/flujo/cruce` → comparar `porticoPersonas` con
     `registrado` y ver la `cobertura` entre 0 y 1.
 
 ---
@@ -508,8 +639,7 @@ Luego, en el teléfono:
    la app agrega `http://` y `:8080`).
 3. Pulsar **Guardar y probar**. Debe aparecer
    `Conectado. El servidor devolvió 6 reglas.`
-4. Ir a **Reglas de negocio**: las seis reglas vienen del servidor.
-5. En **Registro rápido**, guardar una captura y después, en el PC:
+4. En **Registro rápido**, guardar una captura y después, en el PC:
 
    ```powershell
    curl http://localhost:8080/api/flujo

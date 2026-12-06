@@ -3,13 +3,15 @@ package com.rinconsur.conteo
 import com.rinconsur.conteo.data.remoto.ApiRincon
 import com.rinconsur.conteo.data.remoto.ClienteRemoto
 import com.rinconsur.conteo.data.remoto.CruceRemoto
+import com.rinconsur.conteo.data.remoto.EstadoRemoto
+import com.rinconsur.conteo.data.remoto.LoginRemoto
 import com.rinconsur.conteo.data.remoto.PorticoRemoto
 import com.rinconsur.conteo.data.remoto.RegistroRemoto
 import com.rinconsur.conteo.data.remoto.ReglaRemota
 import com.rinconsur.conteo.data.remoto.ReglasRemotoRepositorio
 import com.rinconsur.conteo.data.remoto.ResumenRemoto
 import com.rinconsur.conteo.data.remoto.ResultadoRemoto
-import com.rinconsur.conteo.model.ReglaNegocio
+import com.rinconsur.conteo.data.remoto.SesionRemota
 import com.rinconsur.conteo.model.TipoRegla
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -28,7 +30,8 @@ import java.io.IOException
  * Comprueba la capa Retrofit sin tocar la red: se inyecta un [ApiRincon] falso en
  * [ReglasRemotoRepositorio] y se verifica que
  *  - una respuesta correcta se envuelva en `ResultadoRemoto.Ok` y se traduzca al modelo,
- *  - `guardar()` haga POST cuando la regla no tiene id y PUT cuando ya existe,
+ *  - el repositorio solo consulte (listar y obtener por clave): las reglas son un
+ *    catálogo fijo del servidor y la app no las escribe,
  *  - un error del servidor (`{status, message}`) llegue como `ResultadoRemoto.Error`
  *    con el mensaje y el código HTTP,
  *  - un fallo de red (sin conexión) llegue como `Error` sin mensaje del servidor.
@@ -41,15 +44,22 @@ class ReglasRemotoTest {
     private class ApiFalsa : ApiRincon {
 
         var reglas: List<ReglaRemota> = emptyList()
-        var respuestaGuardar: ReglaRemota? = null
         var error: Throwable? = null
 
         var llamadas: MutableList<String> = mutableListOf()
-        var ultimaReglaEnviada: ReglaRemota? = null
 
         private fun fallarSiHaceFalta() {
             error?.let { throw it }
         }
+
+        override suspend fun iniciarSesion(credenciales: LoginRemoto): SesionRemota =
+            SesionRemota()
+
+        override suspend fun sesionActual(): SesionRemota = SesionRemota()
+
+        override suspend fun cerrarSesion() = Unit
+
+        override suspend fun estado(): EstadoRemoto = EstadoRemoto("ok", 0)
 
         override suspend fun listarReglas(): List<ReglaRemota> {
             llamadas += "GET api/reglas"
@@ -69,29 +79,17 @@ class ReglasRemotoTest {
             return reglas.first { it.clave == clave }
         }
 
-        override suspend fun crearRegla(regla: ReglaRemota): ReglaRemota {
-            llamadas += "POST api/reglas"
-            ultimaReglaEnviada = regla
-            fallarSiHaceFalta()
-            return respuestaGuardar ?: regla.copy(id = 1)
-        }
-
-        override suspend fun actualizarRegla(id: Long, regla: ReglaRemota): ReglaRemota {
-            llamadas += "PUT api/reglas/$id"
-            ultimaReglaEnviada = regla
-            fallarSiHaceFalta()
-            return respuestaGuardar ?: regla.copy(id = id)
-        }
-
-        override suspend fun eliminarRegla(id: Long) {
-            llamadas += "DELETE api/reglas/$id"
-            fallarSiHaceFalta()
-        }
-
         override suspend fun listarFlujo(accesoId: Int?, desde: Long?): List<RegistroRemoto> =
             emptyList()
 
         override suspend fun crearRegistro(registro: RegistroRemoto): RegistroRemoto = registro
+
+        override suspend fun actualizarRegistro(
+            id: Long,
+            registro: RegistroRemoto
+        ): RegistroRemoto = registro
+
+        override suspend fun eliminarRegistro(id: Long) = Unit
 
         override suspend fun resumen(): List<ResumenRemoto> = emptyList()
 
@@ -107,22 +105,20 @@ class ReglasRemotoTest {
         Response.error<Any>(codigo, cuerpo.toResponseBody("application/json".toMediaType()))
     )
 
+    private val reglaSembrada = ReglaRemota(
+        id = 7,
+        clave = "MAX_PERSONAS_POR_REGISTRO",
+        valor = "500",
+        tipo = "ENTERO",
+        descripcion = "Tope de personas por registro",
+        activa = true
+    )
+
     // ------------------------------------------------------------------ casos
 
     @Test
     fun `una respuesta correcta se traduce al modelo de la app`() = runBlocking {
-        val api = ApiFalsa().apply {
-            reglas = listOf(
-                ReglaRemota(
-                    id = 7,
-                    clave = "MAX_PERSONAS_POR_REGISTRO",
-                    valor = "500",
-                    tipo = "ENTERO",
-                    descripcion = "Tope de personas por registro",
-                    activa = true
-                )
-            )
-        }
+        val api = ApiFalsa().apply { reglas = listOf(reglaSembrada) }
 
         val resultado = ReglasRemotoRepositorio(api).listar()
 
@@ -136,24 +132,19 @@ class ReglasRemotoTest {
     }
 
     @Test
-    fun `guardar usa POST sin id y PUT cuando la regla ya existe`() = runBlocking {
-        val api = ApiFalsa()
+    fun `el catalogo se consulta por clave sin escribir en el servidor`() = runBlocking {
+        val api = ApiFalsa().apply { reglas = listOf(reglaSembrada) }
         val repositorio = ReglasRemotoRepositorio(api)
 
-        val nueva = ReglaNegocio(
-            clave = "MAX_NINOS_ACOMPANANTES",
-            valor = "20",
-            tipo = TipoRegla.ENTERO
-        )
-        val creada = repositorio.guardar(nueva)
-        assertTrue(creada is ResultadoRemoto.Ok)
-        assertEquals(1L, (creada as ResultadoRemoto.Ok).datos.id)
-        assertEquals("ENTERO", api.ultimaReglaEnviada?.tipo)
+        val resultado = repositorio.obtenerPorClave("MAX_PERSONAS_POR_REGISTRO")
 
-        val existente = nueva.copy(id = 9, valor = "25")
-        repositorio.guardar(existente)
-        assertEquals(listOf("POST api/reglas", "PUT api/reglas/9"), api.llamadas)
-        assertEquals("25", api.ultimaReglaEnviada?.valor)
+        assertTrue(resultado is ResultadoRemoto.Ok)
+        assertEquals(500, (resultado as ResultadoRemoto.Ok).datos.comoEntero())
+        assertEquals(
+            "las reglas solo se leen: no hay POST, PUT ni DELETE",
+            listOf("GET api/reglas/clave/MAX_PERSONAS_POR_REGISTRO"),
+            api.llamadas
+        )
     }
 
     @Test
@@ -177,7 +168,7 @@ class ReglasRemotoTest {
     fun `un fallo de red no inventa mensaje del servidor`() = runBlocking {
         val api = ApiFalsa().apply { error = IOException("sin conexión") }
 
-        val resultado = ReglasRemotoRepositorio(api).eliminar(3)
+        val resultado = ReglasRemotoRepositorio(api).listar()
 
         assertTrue(resultado is ResultadoRemoto.Error)
         assertNull((resultado as ResultadoRemoto.Error).mensaje)

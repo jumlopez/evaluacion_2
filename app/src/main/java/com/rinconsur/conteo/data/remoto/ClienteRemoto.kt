@@ -90,11 +90,29 @@ object ClienteRemoto {
         return conBarra.takeIf { host.isNotBlank() && !host.contains(" ") }
     }
 
-    fun crear(baseUrl: String = urlPorDefecto()): ApiRincon {
+    /**
+     * [token] se consulta en cada petición, así el cliente sirve antes y después
+     * del login y se actualiza solo cuando cambia la sesión.
+     */
+    fun crear(
+        baseUrl: String = urlPorDefecto(),
+        token: () -> String? = { null }
+    ): ApiRincon {
         require(baseUrl.endsWith("/")) { "La URL base debe terminar en /" }
         val cliente = OkHttpClient.Builder()
             .connectTimeout(SEGUNDOS_ESPERA, TimeUnit.SECONDS)
             .readTimeout(SEGUNDOS_ESPERA, TimeUnit.SECONDS)
+            .addInterceptor { cadena ->
+                val actual = token()?.takeIf { it.isNotBlank() }
+                val peticion = if (actual == null) {
+                    cadena.request()
+                } else {
+                    cadena.request().newBuilder()
+                        .header("Authorization", "Bearer $actual")
+                        .build()
+                }
+                cadena.proceed(peticion)
+            }
             .build()
         return Retrofit.Builder()
             .baseUrl(baseUrl)
